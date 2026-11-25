@@ -251,6 +251,38 @@ Since the Störmer--Verlet scheme is stable for frequencies below $2/\tstep$, th
   \label{eq:softened-time-step}
 \end{equation}
 
+% TEMP (2026-11-25): investigation of Power Particles with centroidal frames (branch 2), notes/investigation-detached.md.
+\subsection{[TEMP] Power Particles with Centroidal Frames}
+\label{sec:flow-pp-centroidal}
+
+The frames of Power Particles are only approximately centroidal: each step moves the sites by a fraction of the way towards the centroids of their cells, so the sites trail the centroids by a gap that the flow keeps renewing.
+The joint dual removes this gap without changing the particles.
+After each Power Particles step, we keep the new sites $\qq$ as the particles and look for the power diagram whose centroids are these particles, \ie we solve \eqref{eq:flow-line-constraint} with sites, prescribed centroids and directions all at $\qq$ and with the prescribed volumes.
+Its generators $\qq \!+\! \shift$ are free to leave the particles, and its gauge moves the particles only when they are not already realizable.
+The particles and velocities are those of Power Particles, so this is a post-processing of each frame, neither variational nor symplectic, and its cost is one bordered Newton solve per step.
+
+We tested this on the four-vortex flow with $n \!=\! 5000$ particles and $\tstep \!=\! 0.01$ (Fig.~\ref{fig:flow-pp-centroidal}).
+The gauge moves the particles by less than $10^{-6}$, so the flow is unchanged, while the largest centroid gap drops from $2 \!\times\! 10^{-2} h$ to $8 \!\times\! 10^{-9} h$ at $t \!=\! 0.2$, where $h \!=\! 1/\sqrt{n}$ is the mean spacing.
+The generators, in turn, are far from the particles: the largest offset $\norm{\shift_i}$ is $1.2h$ after one step, $2.5h$ after five and $2.8h$ after twenty, levelling off.
+The offset field is smooth, since neighbouring generators differ by less than $0.9h$, and follows the flow: it vanishes at the centres of the vortices and at the stagnation points.
+It is neither a homothety, which the gauge already removes, nor proportional to the velocities.
+These are the soft motions of the generators of \S\ref{sec:flow-implicit}, which barely move the centroids: a centroid gap of $0.02h$ maps to a generator offset of a few $h$.
+The cells themselves are nearly those of Power Particles, since they have the same volumes and nearly the same centroids.
+They are also as regular: the normalized second moment $\smash{\int_{\cell_i} \norm{\xx - \centroid_i}^2 d\xx / \cellvol_i^2}$ averages $0.1625$, against $0.1623$ for Power Particles and $0.160$ for a regular hexagon.
+
+Making the generators themselves centroidal instead, \ie relaxing each frame to a centroidal power diagram with the prescribed volumes whose generators are the particles, freezes the flow: these diagrams are isolated, so the relaxation pulls each advected frame back to the same one.
+Centroidal frames are therefore possible only if the generators are decoupled from the particles, as the joint dual allows.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/tmp-centroidal-frames.pdf}
+  \caption{[TEMP] Four-vortex flow at $t \!=\! 0.2$, $n \!=\! 5000$, $\tstep \!=\! 0.01$, top-left corner of the domain.
+    (a) Power Particles, whose generators are the particles (largest centroid gap $2 \!\times\! 10^{-2} h$).
+    (b) The same particles, realized as the exact centroids of a power diagram with the prescribed volumes by the joint dual (gap $8 \!\times\! 10^{-9} h$).
+    (c) The offset of the generators of (b) from the particles, in mean spacings $h$, over the whole domain.}
+  \label{fig:flow-pp-centroidal}
+\end{figure}
+
 \subsection{Discussion}
 \label{sec:flow-discussion}
 
