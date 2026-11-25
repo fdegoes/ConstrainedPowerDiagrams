@@ -64,9 +64,19 @@ Two readings, both tested on the four-vortex inputs.
   each advected frame back into the same one.
 - **Particles at the centroids, generators free** (the realizable set C), by the constrained
   correction with no potential after every PP step (runPP2D --centroidal-frames, n = 5000): the
-  projection moves the particles by < 1e-6, but the diagram that has them as centroids has its
-  generators 2.3 h from the particles after 3 steps: PP's frames are 0.1 h from centroidal, and the
-  inverse centroid map amplifies that. Exact, but a very different diagram from PP's.
+  projection moves the particles by < 1e-6, and the frames are exactly centroidal (gap 8e-9 h at
+  t = 0.2, PP 2e-2 h). The generators, however, are far from the particles: the max offset is
+  1.2 h after one step, 2.5 h after 5, 2.8 h after 20. The offset field is smooth (neighbours
+  differ by < 0.3 h at step 1, < 0.9 h at step 20), follows the four-vortex pattern (zero at
+  the vortex centres and the stagnation points), is not a homothety, and is not proportional
+  to v or to v rotated by 90 degrees. It is the soft-mode amplification of the inverse
+  centroid map: a 0.02 h centroid gap becomes a 1-3 h generator offset. The cells themselves
+  barely change, since they have the same centroids and volumes. Their shape quality equals
+  PP's (I/A^2 mean 0.1625 vs 0.1623, max 0.179 for both; regular hexagon 0.160), and the
+  rendered diagrams cannot be told apart. So exact centroidal frames are cheap here: the same
+  cells and the same flow, but generators that are not the particles. The open question is
+  whether the offset keeps growing over long runs or saturates near 3 h (it was nearly flat
+  from step 10 to step 20).
 - In between, m Lloyd steps (beta = 1/2) per PP frame (n = 200, t = 0.5): the centroid gap falls
   from 0.015 h (m = 1, PP) to 0.011, 0.007, 0.004, 0.003 h (m = 2, 4, 8, 16), and the particles move
   by 0.38, 0.31, 0.22, 0.13, 0.07 h (the flow moves them by ~0.48 h): more centroidal frames hold

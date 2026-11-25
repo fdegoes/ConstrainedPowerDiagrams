@@ -528,10 +528,15 @@ main(int argc, char** argv)
         Integrator::Result _res;
     } pending;
     char name[64];
+    // With --centroidal-frames, the frames show the projected diagram (its generators and weights,
+    // whose centroids are the particles) with the integrator's velocities.
+    ParticleState shown;
+    Integrator::Result shownResult;
+    bool haveShown = false;
     auto writeFrame = [&](int frame) {
         if (writeFrames) {
             std::snprintf(name, sizeof(name), "/frame_%04d.csv", frame);
-            _WriteFrame(out + name, state, volumes, r);
+            _WriteFrame(out + name, haveShown ? shown : state, volumes, haveShown ? shownResult : r);
         }
     };
     writeFrame(0);
@@ -580,6 +585,10 @@ main(int argc, char** argv)
                         }
                         std::cerr << "projection: max move " << move << "  max generator offset " << offset << std::endl;
                         state._positions = s._positions;
+                        shown = s;
+                        shown._velocities = state._velocities;
+                        shownResult = rp;
+                        haveShown = true;
                     }
                 }
                 if (not r.HasConverged()) {
