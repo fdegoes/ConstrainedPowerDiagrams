@@ -283,7 +283,7 @@ _Usage()
     std::cerr << "usage: runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir> "
                  "[--integrator powerparticles|constrained|softened|gm] [--frames N] [--every K] "
                  "[--alpha A] [--stiffness k] [--maxiter N] [--volumetol T] [--lloydtol T] [--lloyditers N] "
-                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--threads N] [--retry N] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
+                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--sites particles|prediction] [--threads N] [--retry N] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
               << std::endl;
     return 2;
 }
@@ -371,6 +371,9 @@ main(int argc, char** argv)
             } else {
                 return _Usage();
             }
+        } else if (a == "--sites") {
+            // Constrained: the sites of the correction, "particles" (default) or "prediction".
+            options._sitesAtPrediction = (v == "prediction");
         } else if (a == "--theta") {
             options._newmarkTheta = std::stod(v);  // constrained: weight of the force at the new step
         } else if (a == "--stretchlimit") {

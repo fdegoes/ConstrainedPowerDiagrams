@@ -212,14 +212,15 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
     }
 
     std::vector<double> shifts;
-    res._solve = MakeJointStart(_domain, q, targets, _volumes, 0.0, shifts, weights);
+    const std::vector<double>& sites = _options._sitesAtPrediction ? targets : q;
+    res._solve = MakeJointStart(_domain, sites, targets, _volumes, 0.0, shifts, weights);
     if (not res._solve.HasConverged()) {
         // The warm start, the shifted weights of the generators p, may leave empty cells at the
         // sites q when p and q differ; start the volume solve again from zero weights (the
         // Voronoi cells of q, none empty).
         weights.clear();
         shifts.clear();
-        res._solve = MakeJointStart(_domain, q, targets, _volumes, 0.0, shifts, weights);
+        res._solve = MakeJointStart(_domain, sites, targets, _volumes, 0.0, shifts, weights);
     }
     res._status = DualSolver::GetStatusString(res._solve._status);
     if (not res._solve.HasConverged()) {
@@ -230,7 +231,7 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
     if (theta > 0.0) {
         solver.SetSoftening(1.0 / invAlpha);
     }
-    res._solve = solver.Solve(_domain, q, targets, _volumes, generators, sides, shifts, weights, res._gauge);
+    res._solve = solver.Solve(_domain, sites, targets, _volumes, generators, sides, shifts, weights, res._gauge);
     res._status = DualSolver::GetStatusString(res._solve._status);
     res._iterations = res._solve._iterations;
     if (not res._solve.HasConverged()) {
@@ -275,8 +276,8 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
             const size_t k = size_t(dim) * i + size_t(c);
             next._positions[k] = targets[k] - invAlpha * shifts[k] - s * generators[k] - t[c] - arms[k];
             next._velocities[k] = (next._positions[k] - q[k]) / dt;
-            nextGenerators[k] = q[k] + shifts[k];
-            l += shifts[k] * shifts[k] + 2.0 * shifts[k] * (q[k] - targets[k]);
+            nextGenerators[k] = sites[k] + shifts[k];
+            l += shifts[k] * shifts[k] + 2.0 * shifts[k] * (sites[k] - targets[k]);
         }
         nextLambda[i] = l;
     }

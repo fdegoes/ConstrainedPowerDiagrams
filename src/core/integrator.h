@@ -122,6 +122,11 @@ struct IntegratorOptions
     // force at the new step only (dissipative). For theta > 0 the implicit term folds into the
     // maximization of G_alpha with 1/alpha = beta / (1 - beta), beta = theta kappa dt^2 < 1.
     double _newmarkTheta = 0.0;
+    // Constrained: the sites of the joint dual of the correction, the particles q^k (latex/flow.tex,
+    // eq:flow-line-constraint) or the prediction (its targets). The constraints act on the shifts
+    // u = p - sites, so the sites only choose the homothety of the generators and the Newton path;
+    // the new particles are the same.
+    bool _sitesAtPrediction = false;
 };
 
 // One time step of a particle fluid whose particles carry the prescribed
