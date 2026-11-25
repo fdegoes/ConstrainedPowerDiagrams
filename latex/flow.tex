@@ -285,19 +285,27 @@ However, their stiffness parameter scales both terms of the potential decomposit
 Instead, our parameter $\alpha$ only scales the centroid residual, keeping the quantization error at unit strength, and recovers the constrained integrator of \S\ref{sec:flow-constrained} as $\alpha \!\to\! \infty$.
 
 \paragraph{Link to \citet{deGoes2015PowerParticles}}
-The Power Particles method \cite{deGoes2015PowerParticles} advances the sites $\qq^k$ and velocities $\vel^k$ via an operator splitting scheme whose individual steps relate to our penalty-based integrator.
-First, they enforce the volumes by maximizing $\dualenergy$ of \eqref{eq:volume-dual} over the weights for the sites $\qq^k$, which is equivalent to maximizing $\jointdual_\alpha$ with zero shifts, and keep the resulting power diagram fixed for the rest of the time step.
-Next, they project the velocities $\vel^k$ onto those that preserve the volumes to first order (\ie that are discretely divergence-free), which yields the projected velocities $\smash{\vel^{k+1}}$.
-This projection resembles a single Newton step on $\jointdual_\alpha$ from zero shifts and the weights maximizing $\dualenergy$ in the first step, with targets $\smash{\tcentroid \!=\! \centroid^k \!+\! \tstep\,\vel^k/\alpha}$ for which the shift gradient \eqref{eq:regularized-gradient-shift} is $\smash{\tfrac{2}{\alpha}\,\tstep\,\pvol_i\,\vel^k_i}$.
-In particular, the discrete divergence and gradient operators of \citet{deGoes2015PowerParticles} correspond to the shift--weight block of the Hessian of $\jointdual_\alpha$ in \eqref{eq:joint-hessian}.
-Lumping the shift--shift block to the penalty block $\smash{\tfrac{2}{\alpha}\,\mathrm{diag}(\pvol_i)}$ and zeroing out the weight--weight block, the factor $2/\alpha$ cancels with the one of the gradient, so the Schur complement of this Newton system is their Poisson equation for the pressure with the mass matrix $\mathrm{diag}(\pvol_i)$, and the shift step is $\smash{\tstep\,\vel^{k+1}}$.
-Finally, combining \eqref{eq:flow-softened-step-vel} and \eqref{eq:flow-softened-step-pos}, our position update reads
+The Power Particles method \cite{deGoes2015PowerParticles} advances the sites $\qq^k$ and velocities $\vel^k$ via an operator splitting scheme, whose steps all act on the transport cost of a partition with the prescribed volumes,
+\begin{equation}
+  \sum\nolimits_i \int_{\cell_i} \norm{\xx - \qq_i}^2 \, d\xx
+  = \sum\nolimits_i \int_{\cell_i} \norm{\xx - \centroid_i}^2 \, d\xx + \sum\nolimits_i \pvol_i \norm{\centroid_i - \qq_i}^2 ,
+  \label{eq:flow-pp-cost}
+\end{equation}
+\ie the quantization error of the cells plus a least-squares term between the sites and the centroids.
+Starting from the power diagram of the sites $\qq^k$ with the prescribed volumes, they first project the velocities $\vel^k$ onto those that preserve the volumes to first order with the weights held fixed (\ie that are discretely divergence-free).
+The projected velocities $\smash{\vel^{k+1}}$ thus minimize $\smash{\sum_i \pvol_i \norm{\vel_i - \vel^k_i}^2}$ under this linearized volume constraint, whose multipliers are their pressures, and the discrete divergence and gradient operators of this projection are the shift--weight block of the Hessian \eqref{eq:joint-hessian}.
+Next, they move each site to the centroid of its cell, which minimizes \eqref{eq:flow-pp-cost} over the sites for the fixed partition, and advect it by $\smash{\tstep\,\vel^{k+1}}$.
+Finally, they recompute the weights for the new sites, which minimizes \eqref{eq:flow-pp-cost} over the partitions with the prescribed volumes, \ie maximizes $\dualenergy$ of \eqref{eq:volume-dual}.
+These last two steps form one iteration of Lloyd's algorithm with prescribed volumes, so Power Particles alternates between minimizing the transport cost and the change of the velocities, rather than integrating a Lagrangian.
+Such an alternating minimization contracts the positions, which no symplectic map can do, since it would have to expand the momenta accordingly.
+
+By contrast, combining \eqref{eq:flow-softened-step-vel} and \eqref{eq:flow-softened-step-pos}, the position update of our penalty-based integrator reads
 \begin{equation}
   \qq^{k+1}_i = \qq^k_i + \tstep\,\vel^k_i + (1 + \alpha)\,\tstep^2 \bigl( \centroid^k_i - \qq^k_i \bigr) .
   \label{eq:flow-softened-combined}
 \end{equation}
 For the stiffness $(1 \!+\! \alpha)\,\tstep^2 \!=\! 1$, which lies within the stability bound \eqref{eq:softened-time-step}, \eqref{eq:flow-softened-combined} reduces to $\qq^{k+1} \!=\! \centroid^k \!+\! \tstep\,\vel^k$, \ie a full Lloyd step onto the centroids followed by advection.
 Their site update is this one with $\vel^k$ replaced by the projected velocities $\smash{\vel^{k+1}}$, which they also store as the new velocities.
-Since this choice of stiffness is tied to the time step, the splitting does not discretize a Lagrangian, in contrast to our formulations.
+The implicit constrained integrator of \S\ref{sec:flow-implicit} takes the corresponding stiffness, $\smash{\kappa = 1/\tstep^2}$, but keeps the velocities as the differences of the positions, so the regularization of the cells enters the velocities instead of being discarded at every step.
 
 \end{document}
