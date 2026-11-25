@@ -155,6 +155,44 @@ Each iteration computes the Newton system of $\jointdual$ bordered by the $d \!+
 As discussed in Appendix~\ref{sec:appendix-bordered}, each Newton step costs $d \!+\! b \!+\! 1$ solves of a sparse linear system with the Hessian of $\jointdual$, followed by a dense $(d + b) \times (d + b)$ system for the gauge, where $b \!=\! 1$ unless the dual graph has cut cells. %, and the gauge of the solution follows from one more such step at convergence.
 At convergence, the centroids are the new particles $\smash{\qq^{k+1}}$ and the generators $\smash{\qq^k \!+\! \shift}$ give the next direction $\smash{\dual^{k+1}}$.
 
+\subsection{Implicit Constrained Integrator}
+\label{sec:flow-implicit}
+
+The force in \eqref{eq:flow-continuous} acts on the particles through their generators, and the generators can respond strongly to small motions of the particles: some motions of the generators, such as an anisotropic stretch of all of them, barely move the centroids.
+Along such motions the potential is stiff, so the explicit update \eqref{eq:flow-discrete} is stable only for small time steps.
+Moreover, the potential has to act faster than the flow deforms the arrangement of the particles, or the generators drift away from the particles until the power diagram degenerates.
+We therefore scale the potential by a stiffness $\kappa \!>\! 0$, using the Lagrangian $\smash{\sum_i \pvol_i \norm{\dot\qq_i}^2 \!-\! \kappa\,\cpot(\qq)}$, and treat its force implicitly.
+
+Writing the force of the potential as $\smash{\kappa\,\mathbf{f}_i}$ with $\smash{\mathbf{f}_i = \qq_i - \dual_i}$ by \eqref{eq:flow-potential-gradient}, we replace the force of \eqref{eq:flow-discrete} by a weighted average over three steps, as in the Newmark scheme \cite{Kane2000Newmark},
+\begin{equation}
+  \qq^{k+1}_i - 2\,\qq^k_i + \qq^{k-1}_i = \tstep^2 \kappa \bigl( \theta\,\mathbf{f}^{k+1}_i + (1 - 2\theta)\,\mathbf{f}^k_i + \theta\,\mathbf{f}^{k-1}_i \bigr) - s\,\dual^k_i - \translation - \sum\nolimits_{B \in \blockset_i} s_B\,(\dual^k_i - \dual^k_{c_B}) ,
+  \label{eq:flow-implicit}
+\end{equation}
+where the gauge has the same role as in \eqref{eq:flow-shake-step-corr}, and $\theta \!=\! 0$ recovers \eqref{eq:flow-discrete}.
+The new force $\smash{\mathbf{f}^{k+1}_i = \qq^{k+1}_i - \dual^{k+1}_i}$ is unknown, but its generators are those of the correction, $\smash{\dual^{k+1}_i = \qq^k_i + \shift_i}$, so it is linear in the new particles and the shifts.
+With $\smash{\beta = \theta \kappa \tstep^2 < 1}$, collecting the terms of \eqref{eq:flow-implicit} yields the new particles
+\begin{equation}
+  \qq^{k+1}_i = \tcentroid_i - \frac{1}{\alpha}\,\shift_i - s\,\dual^k_i - \translation - \sum\nolimits_{B \in \blockset_i} s_B\,(\dual^k_i - \dual^k_{c_B}) ,
+  \qquad
+  \tcentroid_i = \frac{\pred^{k+1}_i - \beta\,\qq^k_i}{1 - \beta} ,
+  \qquad
+  \frac{1}{\alpha} = \frac{\beta}{1 - \beta} ,
+  \label{eq:flow-implicit-step}
+\end{equation}
+where the prediction $\smash{\pred^{k+1}_i = \qq^k_i + \tstep\,\vel^k_i + \tstep^2 \kappa\,\bigl((1 - 2\theta)\,\mathbf{f}^k_i + \theta\,\mathbf{f}^{k-1}_i\bigr)}$ now holds only the known part of the force, and the gauge absorbs the factor $1/(1 - \beta)$.
+By \eqref{eq:regularized-gradient-shift}, this is exactly the stationary condition of $\jointdual_\alpha$ with sites $\qq^k$, prescribed volumes $\pvol$ and prescribed centroids $\tcentroid$, maximized under the linear constraints of \eqref{eq:flow-line-constraint}.
+The implicit part of the force thus turns the correction into the maximization of a concave function with a unique maximizer, solved by the same bordered Newton steps, and the new particles are again the centroids of the resulting power diagram.
+Unlike \eqref{eq:flow-line-constraint}, this maximization does not require the prediction to be brought back to $\achievable$ exactly along the current generators, since the softening lets the correction deviate from them by $\shift/\alpha$.
+
+For $\theta \!\geq\! \tfrac14$ the update is unconditionally stable on linear modes, so the stiff motions of the generators no longer restrict the time step.
+We use $\theta \!=\! \tfrac14$, the average-acceleration Newmark scheme.
+Without the holonomic constraint, this scheme is variational: in the variables $\smash{\qq_i - \theta\tstep^2\kappa\,\mathbf{f}_i}$ it is the Störmer--Verlet scheme of a modified potential \cite{Kane2000Newmark}.
+With the constraint, an exactly variational step would apply the gauge along the normals of the constraint in these modified variables, whereas \eqref{eq:flow-implicit} applies it along the current generators, which are the normals in the particles; the two agree to first order in $\theta\kappa\tstep^2$ times the response of the generators to the particles.
+
+The stiffness $\kappa$ remains to be chosen.
+Power Particles moves each particle towards the centroid of its cell by a fixed fraction per time step \cite{deGoes2015PowerParticles}, which amounts to a stiffness proportional to $\smash{1/\tstep^2}$.
+We take the same rule, $\smash{\kappa = 1/\tstep^2}$, so that a step moves each particle by its full generator offset, as a Lloyd step would; the scheme then has no free parameter, and $\theta \!=\! \tfrac14$ gives $\alpha \!=\! 3$ in \eqref{eq:flow-implicit-step}.
+
 \subsection{Penalty-based Integrator}
 \label{sec:flow-penalty}
 
