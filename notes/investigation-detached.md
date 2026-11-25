@@ -53,3 +53,23 @@ their momenta doubled by Dphi^{-T} at every step.
 A work-free regularization: a constraint that keeps the arrangement regular. The centroid
 constraint of Sec. 5.2 is work-free but does not (generators drift); combined with the frozen-
 weight volume constraint it would overdetermine the particles. No candidate yet.
+
+## Making every PP frame centroidal (2026-11-25)
+
+Two readings, both tested on the four-vortex inputs.
+- **Generators = particles = centroids** (centroidal power diagrams with the prescribed
+  volumes), by relaxing every PP frame with BNOT (experiments/pp2d/detached/pp_centroidal.py,
+  n = 200): the flow freezes. At t = 0.5 the particles have moved by 0.000 h (PP: 0.38 h): these
+  diagrams are isolated configurations (d n equations in d n unknowns), and the relaxation pulls
+  each advected frame back into the same one.
+- **Particles at the centroids, generators free** (the realizable set C), by the constrained
+  correction with no potential after every PP step (runPP2D --centroidal-frames, n = 5000): the
+  projection moves the particles by < 1e-6, but the diagram that has them as centroids has its
+  generators 2.3 h from the particles after 3 steps: PP's frames are 0.1 h from centroidal, and the
+  inverse centroid map amplifies that. Exact, but a very different diagram from PP's.
+- In between, m Lloyd steps (beta = 1/2) per PP frame (n = 200, t = 0.5): the centroid gap falls
+  from 0.015 h (m = 1, PP) to 0.011, 0.007, 0.004, 0.003 h (m = 2, 4, 8, 16), and the particles move
+  by 0.38, 0.31, 0.22, 0.13, 0.07 h (the flow moves them by ~0.48 h): more centroidal frames hold
+  the particles back from the flow, while the velocities (K/K0 0.994) are unchanged.
+So PP's single partial Lloyd step is already a compromise between centroidal frames and
+advection; frames cannot be made centroidal without giving up the flow.

@@ -283,7 +283,7 @@ _Usage()
     std::cerr << "usage: runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir> "
                  "[--integrator powerparticles|constrained|softened|gm] [--frames N] [--every K] "
                  "[--alpha A] [--stiffness k] [--maxiter N] [--volumetol T] [--lloydtol T] [--lloyditers N] "
-                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--sites particles|prediction] [--form prediction] [--threads N] [--retry N] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
+                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--sites particles|prediction] [--form prediction] [--threads N] [--retry N] [--centroidal-frames] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
               << std::endl;
     return 2;
 }
@@ -299,6 +299,7 @@ main(int argc, char** argv)
     const std::string linePath = argv[1], particlesPath = argv[2], paramPath = argv[3], out = argv[4];
     std::string kindName = "powerparticles";
     int frames = 100, every = 1, retries = 0;
+    bool centroidalFrames = false;
     bool writeFrames = true, writeEnergy = true;
     PP::IntegratorOptions options;
     Integrator::Parameters params;
@@ -310,6 +311,13 @@ main(int argc, char** argv)
         }
         if (a == "--no-energy") {
             writeEnergy = false;
+            continue;
+        }
+        if (a == "--centroidal-frames") {
+            // After every step, project the particles onto the realizable centroids: the constrained
+            // correction (eq:flow-line-constraint) with no potential and zero velocity, along the
+            // scaled normals of the current diagram; the integrator's velocities are kept.
+            centroidalFrames = true;
             continue;
         }
         if (a == "--log") {
@@ -452,6 +460,9 @@ main(int argc, char** argv)
     options._weightIterations = pp._capIterations;
     options._weightTolerance = pp._capTolerance;
     const auto integrator = PP::MakeIntegrator(kinds.at(kindName), domain, volumes, params, options);
+    PP::IntegratorOptions projectionOptions;
+    projectionOptions._stiffness = 0.0;
+    const auto projector = PP::MakeIntegrator(PP::IntegratorKind::Constrained, domain, volumes, params, projectionOptions);
 
     if (std::system(("mkdir -p '" + out + "'").c_str()) != 0) {
         std::cerr << "cannot create " << out << std::endl;
@@ -550,6 +561,26 @@ main(int argc, char** argv)
                     log(pending._frame, pending._t, pending._substeps, pending._iterations, pending._res,
                         r._startMeasures);
                     pending._active = false;
+                }
+                if (r.HasConverged() and centroidalFrames) {
+                    // The projection: zero velocity, so the prediction is the particles themselves.
+                    ParticleState s = state;
+                    s._velocities.assign(s._positions.size(), 0.0);
+                    const Integrator::Result rp = projector->Step(s, h);
+                    if (not rp.HasConverged()) {
+                        std::cerr << "frame " << frame << ": projection failed (" << rp._status << ") " << rp._error
+                                  << std::endl;
+                        r = rp;
+                    } else {
+                        double move = 0.0, offset = 0.0;
+                        for (size_t k = 0; k < s._positions.size(); k += 2) {
+                            move = std::max(move, std::hypot(s._positions[k] - state._positions[k],
+                                                             s._positions[k + 1] - state._positions[k + 1]));
+                            offset = std::max(offset, std::hypot(s._shifts[k], s._shifts[k + 1]));
+                        }
+                        std::cerr << "projection: max move " << move << "  max generator offset " << offset << std::endl;
+                        state._positions = s._positions;
+                    }
                 }
                 if (not r.HasConverged()) {
                     std::cerr << "frame " << frame << ": step failed (" << r._status << ") " << r._error << std::endl;
