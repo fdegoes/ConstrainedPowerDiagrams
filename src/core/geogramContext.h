@@ -22,6 +22,10 @@ private:
     std::lock_guard<std::mutex> _lock;
 };
 
+// Enables or disables geogram's own threads (its parallel sorts and triangulations), e.g. for
+// reproducible single-threaded runs.
+void SetGeogramMultithreading(bool enabled);
+
 } // namespace PP
 
 #endif // PP_CORE_GEOGRAMCONTEXT_H

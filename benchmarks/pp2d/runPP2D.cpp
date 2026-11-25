@@ -33,9 +33,12 @@
 //                   with --no-energy
 //   run.txt         the parameters of the run (always written)
 
+#include "core/cellClip.h"
 #include "core/domain.h"
+#include "core/geogramContext.h"
 #include "core/integrator.h"
 #include "core/shiftedDiagram.h"
+#include "core/sparseCholesky.h"
 #include "core/triangulate2D.h"
 
 #include <algorithm>
@@ -280,7 +283,7 @@ _Usage()
     std::cerr << "usage: runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir> "
                  "[--integrator powerparticles|constrained|softened|gm] [--frames N] [--every K] "
                  "[--alpha A] [--stiffness k] [--maxiter N] [--volumetol T] [--lloydtol T] [--lloyditers N] "
-                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--retry N] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
+                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--threads N] [--retry N] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
               << std::endl;
     return 2;
 }
@@ -321,6 +324,17 @@ main(int argc, char** argv)
             kindName = v;
         } else if (a == "--frames") {
             frames = std::stoi(v);
+        } else if (a == "--threads") {
+            // 1: single-threaded and reproducible: the cell clipping, and the threads of the
+            // linear algebra (Accelerate on macOS, the BLAS of CHOLMOD), set before their first use.
+            const int threads = std::max(1, std::stoi(v));
+            PP::SetMaxThreads(threads);
+            PP::SetGeogramMultithreading(threads > 1);
+            PP::SetSparseCholeskySimplicial(threads == 1);
+            const std::string t = std::to_string(threads);
+            setenv("VECLIB_MAXIMUM_THREADS", t.c_str(), 1);
+            setenv("OMP_NUM_THREADS", t.c_str(), 1);
+            setenv("OPENBLAS_NUM_THREADS", t.c_str(), 1);
         } else if (a == "--retry") {
             retries = std::max(0, std::stoi(v));  // halvings of a failed step before giving up
         } else if (a == "--every") {

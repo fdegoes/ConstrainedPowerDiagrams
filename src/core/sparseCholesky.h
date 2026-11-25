@@ -16,10 +16,12 @@ namespace PP
 //
 // The backend is chosen at build time (CMake option PP_SPARSE_SOLVER): Apple
 // Accelerate's supernodal Cholesky (macOS), SuiteSparse's CHOLMOD (macOS and
-// Linux), or Eigen's SimplicialLLT (portable, slowest). All are reproducible
-// run to run: the BLAS of Accelerate and CHOLMOD is limited to one thread
-// (multithreaded factorizations change the round-off from run to run), unless
-// PP_MULTITHREADED_FACTORIZATION=1 is set in the environment.
+// Linux), or Eigen's SimplicialLLT (portable, slowest). The BLAS of Accelerate
+// and CHOLMOD is limited to one thread (multithreaded factorizations change the
+// round-off from run to run), unless PP_MULTITHREADED_FACTORIZATION=1 is set in
+// the environment. Even so, CHOLMOD's supernodal factorization on macOS calls
+// Accelerate's BLAS, whose round-off still varies from run to run; for bitwise
+// reproducible runs use SetSparseCholeskySimplicial(true).
 class SparseCholesky
 {
 public:
@@ -63,6 +65,11 @@ private:
     std::unique_ptr<Impl>  _impl;
     Eigen::ComputationInfo _info = Eigen::InvalidInput;
 };
+
+// Forces CHOLMOD's simplicial factorization (no BLAS), for bitwise reproducible runs: the
+// supernodal one calls the BLAS of Accelerate, whose results vary from run to run. No effect
+// with the other backends.
+void SetSparseCholeskySimplicial(bool simplicial);
 
 } // namespace PP
 

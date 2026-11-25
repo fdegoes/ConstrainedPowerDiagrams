@@ -1,5 +1,7 @@
 #include "core/sparseCholesky.h"
 
+#include <atomic>
+
 #if PP_USE_ACCELERATE
 #include <Accelerate/Accelerate.h>
 #include <algorithm>
@@ -17,6 +19,24 @@
 
 namespace PP
 {
+
+namespace
+{
+
+std::atomic<bool>&
+_SimplicialSetting()
+{
+    static std::atomic<bool> simplicial{false};
+    return simplicial;
+}
+
+} // namespace
+
+void
+SetSparseCholeskySimplicial(bool simplicial)
+{
+    _SimplicialSetting() = simplicial;
+}
 
 #if PP_USE_ACCELERATE || PP_USE_CHOLMOD
 namespace
@@ -253,6 +273,9 @@ struct SparseCholesky::Impl
         _common.print = 0;  // errors are reported through info()
         _common.error_handler = nullptr;
         _common.quick_return_if_not_posdef = 1;
+        if (_SimplicialSetting()) {
+            _common.supernodal = CHOLMOD_SIMPLICIAL;
+        }
     }
 
     ~Impl()

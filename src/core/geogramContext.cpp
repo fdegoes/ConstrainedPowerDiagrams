@@ -4,6 +4,7 @@
 #include <geogram/basic/command_line_args.h>
 #include <geogram/basic/common.h>
 #include <geogram/basic/logger.h>
+#include <geogram/basic/process.h>
 
 namespace PP
 {
@@ -40,6 +41,13 @@ GeogramLock::GeogramLock()
     : _lock(_GetGeogramMutex())
 {
     _InitGeogram();
+}
+
+void
+SetGeogramMultithreading(bool enabled)
+{
+    GeogramLock lock;
+    GEO::Process::enable_multithreading(enabled);
 }
 
 } // namespace PP

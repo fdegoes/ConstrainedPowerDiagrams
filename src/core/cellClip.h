@@ -9,6 +9,7 @@
 #include "core/cellMoments.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <thread>
@@ -123,6 +124,20 @@ private:
     std::vector<std::vector<int>> _grid;
 };
 
+// Maximum number of threads of the parallel loops below (0, the default: the hardware
+// concurrency). SetMaxThreads(1) makes the cell clipping single-threaded.
+inline std::atomic<int>&
+MaxThreadsSetting()
+{
+    static std::atomic<int> n{0};
+    return n;
+}
+inline void
+SetMaxThreads(int n)
+{
+    MaxThreadsSetting() = n;
+}
+
 // Runs work(first, last, acc) over the sites [0, n) of acc, in one chunk per
 // thread with parallel (each with its own accumulator, merged in chunk
 // order, so that the result does not depend on the threads), else in one
@@ -134,7 +149,11 @@ ForEachSiteChunk(int n, bool parallel, const std::vector<double>& sites, int dim
     if (not parallel) {
         return work(0, n, acc);
     }
-    const int chunks = int(std::max(1u, std::min(std::thread::hardware_concurrency(), 64u)));
+    unsigned limit = std::min(std::thread::hardware_concurrency(), 64u);
+    if (MaxThreadsSetting() > 0) {
+        limit = std::min(limit, unsigned(MaxThreadsSetting()));
+    }
+    const int chunks = int(std::max(1u, limit));
     std::vector<Accumulator> parts(size_t(chunks) - 1, Accumulator(dim, sites));
     std::vector<char> ok(size_t(chunks), 1);
     std::vector<std::thread> threads;
