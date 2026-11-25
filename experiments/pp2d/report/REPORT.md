@@ -232,3 +232,46 @@ breaks down at t ~ 0.02).
    bound (1e-3 of the cell size, PP's own volume errors are 5e-3).
 5. Choose kappa from the flow (the regularization must act faster than the shear h/v) and
    check the scaling with n and the speed.
+
+## Third round (2026-11-25): reproducibility, and a parameter-free Newmark
+
+**Reproducible runs.** `runPP2D --threads 1` limits the cell clipping and geogram to one thread
+and forces CHOLMOD's simplicial factorization. The supernodal factorization calls Accelerate's
+BLAS, whose round-off varied from run to run even on one thread; that was the source of the
+irreproducible failure times. Three runs of the one-vortex case (30 steps) are now bitwise
+identical; the mode is about 2.7 times slower (20 s against 7.2 s).
+
+**Parameter-free stiffness.** Power Particles moves each particle by beta (c - q) + dt v per step
+(beta = 0.5 in its 2015 code), the same as a force of stiffness kappa = beta / dt^2. The same rule
+for Newmark, kappa = beta / dt^2 with beta fixed, removes kappa as a parameter (the Lagrangian then
+depends on dt, as PP's step does):
+
+| case | dt | beta = 1/4 | beta = 1/2 | beta = 1 |
+|---|---|---|---|---|
+| four-vortex (to T = 2) | 0.01 | fails t ~ 1.1 | fails t ~ 1.5 | T = 2, K/K0 0.40 |
+| four-vortex (to T = 2) | 0.005 | T = 2, 0.48 | T = 2, 0.53 | T = 2, 0.62 (min 0.23) |
+| one-vortex (to T = 3) | 0.01 | T = 3, 0.52 | T = 3, 0.41 | T = 3, 0.39 |
+| one-vortex (to T = 3) | 0.005 | T = 3, 0.47 | T = 3, 0.54 | T = 3, 0.65 (min 0.51) |
+| disk (to T = 3) | 0.01 | T = 3, 0.87 | T = 3, 0.90 | T = 3, 0.91 (min 0.77) |
+| disk (to T = 3) | 0.005 | T = 3, 0.92 | T = 3, 0.91 | T = 3, 0.91 (min 0.74) |
+
+With beta = 1 (a full Lloyd-step strength) every case runs to the end at both time steps, with
+exact volumes and centroids, total energy kept to 1e-3, and the most regular particles of all
+schemes (closest pair 0.86-0.88 h; PP 0.75-0.83 h). The trade-off is the kinetic energy: on the
+vortex flows 40-60 % of it moves into kappa Phi; on the disk it oscillates between 0.75 and 0.95
+at a period set by dt (0.7 at dt = 0.01, 0.35 at dt = 0.005): an elastic mode of the
+regularization. GM at the same stiffness behaves alike (K/K0 0.45-0.57 on the four-vortex
+case) and is unstable on the disk.
+
+![Kinetic energy of PP, GM and the parameter-free Newmark scheme](kinetic-paramfree.png)
+
+The dissipative variant theta = 1 (kappa dt^2 = 0.5 and 0.9) damps that mode but keeps less
+kinetic energy (0.28-0.32 on the vortex flows, 0.88-0.90 on the disk): the loss is the transfer of
+the flow's energy into the regularization, not its oscillation.
+
+**Why PP keeps its kinetic energy.** Its Lloyd step regularizes kinematically: it moves the
+particles without doing work on the velocities. In a variational scheme the regularization is a
+force (a potential), which does work on the flow, or an ideal constraint, which does none. The
+exact-centroid constraint does no work but does not keep the arrangement regular (kappa = 0
+breaks down at t ~ 0.02). A work-free regularization would need a further constraint, e.g. on
+the soft generator modes that drift; that is open.
