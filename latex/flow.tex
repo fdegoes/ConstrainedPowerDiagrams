@@ -257,9 +257,20 @@ Since the Störmer--Verlet scheme is stable for frequencies below $2/\tstep$, th
 
 The frames of Power Particles are only approximately centroidal: each step moves the sites by a fraction of the way towards the centroids of their cells, so the sites trail the centroids by a gap that the flow keeps renewing.
 The joint dual removes this gap without changing the particles.
-After each Power Particles step, we keep the new sites $\qq$ as the particles and look for the power diagram whose centroids are these particles, \ie we solve \eqref{eq:flow-line-constraint} with sites, prescribed centroids and directions all at $\qq$ and with the prescribed volumes.
-Its generators $\qq \!+\! \shift$ are free to leave the particles, and its gauge moves the particles only when they are not already realizable.
-The particles and velocities are those of Power Particles, so this is a post-processing of each frame, neither variational nor symplectic, and its cost is one bordered Newton solve per step.
+Let $\smash{(\qq^{k+1}, \vel^{k+1})}$ be the sites and velocities returned by a Power Particles step.
+We keep the velocities, and replace the sites by the centroids of the power diagram with the prescribed volumes $\pvol$ whose centroids are as close as possible to $\smash{\qq^{k+1}}$.
+This is the correction \eqref{eq:flow-shake-step-corr} with no velocity and no potential, \ie with the prediction $\smash{\pred = \qq^{k+1}}$ and the directions $\smash{\dual^k = \qq^{k+1}}$:
+\begin{equation}
+  \hat\qq_i = \qq^{k+1}_i - s\,\qq^{k+1}_i - \translation - \sum\nolimits_{B \in \blockset_i} s_B\,(\qq^{k+1}_i - \qq^{k+1}_{c_B}) ,
+  \qquad
+  \hat\qq_i = \centroid_i\bigl(\qq^{k+1} \!+\! \shift, \weight\bigr) ,
+  \label{eq:flow-pp-centroidal}
+\end{equation}
+where $\smash{\centroid_i(\qq^{k+1} \!+\! \shift, \weight)}$ is the centroid of cell $i$ of the power diagram with generators $\smash{\qq^{k+1}_i \!+\! \shift_i}$ and weights $\weight_i$.
+We solve it as \eqref{eq:flow-line-constraint}, \ie by maximizing $\jointdual$ with sites $\smash{\qq^{k+1}}$, prescribed centroids $\smash{\qq^{k+1}}$ and prescribed volumes $\pvol$, under the linear constraints \subeqrange{eq:flow-line-constraint-trans}{d} with $\smash{\dual^k = \qq^{k+1}}$.
+The shifts $\shift$ are unconstrained otherwise, so the generators $\smash{\qq^{k+1} \!+\! \shift}$ may move as far from the particles as needed, while the gauge $(s, \translation, s_B)$ moves the particles only by the amount needed to make them realizable, which is small since the sites of Power Particles are close to centroidal.
+The next Power Particles step starts from $\smash{(\hat\qq, \vel^{k+1})}$.
+This is a post-processing of each frame, neither variational nor symplectic, and its cost is one bordered Newton solve per step.
 
 We tested this on the four-vortex flow with $n \!=\! 5000$ particles and $\tstep \!=\! 0.01$ (Fig.~\ref{fig:flow-pp-centroidal}).
 The gauge moves the particles by less than $10^{-6}$, so the flow is unchanged, while the largest centroid gap drops from $2 \!\times\! 10^{-2} h$ to $8 \!\times\! 10^{-9} h$ at $t \!=\! 0.2$, where $h \!=\! 1/\sqrt{n}$ is the mean spacing.
@@ -282,6 +293,173 @@ Centroidal frames are therefore possible only if the generators are decoupled fr
     (c) The offset of the generators of (b) from the particles, in mean spacings $h$, over the whole domain.}
   \label{fig:flow-pp-centroidal}
 \end{figure}
+
+% TEMP (2026-11-25): investigation of the generators as the configuration (branch 1), notes/investigation-lifted.md,
+% code in experiments/pp2d/lifted/.
+\subsection{[TEMP] Generators as the Configuration}
+\label{sec:flow-lifted}
+
+In the integrators above the configuration is the particles, \ie the centroids, and the generators are auxiliary unknowns recomputed at every step.
+Here we take the generators $\dual$ as the configuration instead and give them a kinetic energy, the kinetic energy of the motion of the cells they generate.
+
+\paragraph{Configuration}
+For generators $\dual = (\dual_1, \dots, \dual_n)$, let $\weight(\dual)$ be the weights that realize the prescribed volumes $\pvol$, \ie the maximizer of $\dualenergy$ for the sites $\dual$, and $\cell_i(\dual)$ the resulting cells.
+Each cell has its centroid and its central second moment,
+\begin{equation}
+  \centroid_i(\dual) = \frac{1}{\pvol_i} \int_{\cell_i} \xx \, d\xx ,
+  \qquad
+  \mathbf{S}_i(\dual) = \int_{\cell_i} (\xx - \centroid_i)(\xx - \centroid_i)\tr \, d\xx ,
+  \label{eq:flow-lifted-moments}
+\end{equation}
+a symmetric positive definite $d \times d$ matrix, with $\smash{\operatorname{tr}\mathbf{S}_i}$ the quantization error of the cell.
+The particles are the centroids, as before.
+A dilation and a translation of all the generators, $\dual \mapsto a\,\dual + \mathbf{b}$, give the same cells with suitable weights, so the configuration is defined up to these $d \!+\! 1$ gauge motions.
+
+A velocity $\dot\dual$ of the generators changes the weights so that the volumes stay at $\pvol$, \ie $\smash{\partial_\dual \cellvol\, \dot\dual + \partial_\weight \cellvol\, \dot\weight = 0}$, and thus moves the cells.
+We write $\mathbf{J}_{\centroid}$ and $\mathbf{J}_{\mathbf{S}}$ for the resulting derivatives, so that $\smash{\dot\centroid_i = \mathbf{J}_{\centroid,i}\, \dot\dual}$ and $\smash{\dot{\mathbf{S}}_i = \mathbf{J}_{\mathbf{S},i}\, \dot\dual}$.
+They follow from the derivatives of the cell integrals with respect to the generators and the weights, which are integrals over the facets (the facet between cells $i$ and $j$ moves with normal speed $\smash{(\xx - \dual_i)\tr \delta\dual_i / \norm{\dual_j - \dual_i}}$ when $\dual_i$ moves by $\delta\dual_i$), and from the weight Laplacian $\wlap$ for $\dot\weight$, \ie from the blocks of the Hessian of $\jointdual$.
+
+\paragraph{Kinetic energy}
+Within each cell we model the velocity field as affine, $\smash{\vel(\xx) = \dot\centroid_i + \mathbf{X}_i (\xx - \centroid_i)}$ for $\xx \in \cell_i$.
+This field changes the centroid at the rate $\dot\centroid_i$ and the second moment at the rate $\smash{\mathbf{X}_i \mathbf{S}_i + \mathbf{S}_i \mathbf{X}_i\tr}$.
+Among the matrices $\mathbf{X}_i$ that produce a given rate $\smash{\dot{\mathbf{S}}_i}$, the one of least kinetic energy is the symmetric solution of the Lyapunov equation
+\begin{equation}
+  \mathbf{X}_i \mathbf{S}_i + \mathbf{S}_i \mathbf{X}_i = \dot{\mathbf{S}}_i ,
+  \label{eq:flow-lifted-lyapunov}
+\end{equation}
+and the kinetic energy of the field over the cell is $\smash{\int_{\cell_i} \norm{\vel}^2 d\xx = \pvol_i \norm{\dot\centroid_i}^2 + \operatorname{tr}(\mathbf{X}_i \mathbf{S}_i \mathbf{X}_i)}$.
+The kinetic energy of the generators is the sum over the cells,
+\begin{equation}
+  K(\dual, \dot\dual) = \sum\nolimits_i \pvol_i \norm{\dot\centroid_i}^2 + \sum\nolimits_i \operatorname{tr}(\mathbf{X}_i \mathbf{S}_i \mathbf{X}_i) = \dot\dual\tr \mathbf{M}(\dual)\, \dot\dual ,
+  \label{eq:flow-lifted-kinetic}
+\end{equation}
+a quadratic form in $\dot\dual$ through $\mathbf{J}_{\centroid}$ and $\mathbf{J}_{\mathbf{S}}$.
+The second term is the Bures--Wasserstein metric, \ie the Wasserstein metric restricted to Gaussians, evaluated at the mean and covariance of each cell.
+We call the first term the centroid kinetic energy and the second the deformation kinetic energy.
+
+The centroid term alone degenerates along the soft motions of the generators of \S\ref{sec:flow-implicit}, which barely move the centroids, while the deformation term does not, since these motions change the shapes of the cells.
+On the four-vortex input with $n \!=\! 200$ (397 modes after removing the gauge), the smallest eigenvalue of $\smash{\mathbf{M}}$, per unit of volume-weighted generator motion, is $3.9 \!\times\! 10^{-7}$ with the centroid term alone and $1.2 \!\times\! 10^{-4}$ with both terms, and the number of eigenvalues below $10^{-4}$ drops from 32 to 0.
+
+\paragraph{Discrete Lagrangian}
+With a potential $U(\dual)$, the Lagrangian is $\smash{L = K - U}$, as in \eqref{eq:flow-lagrangian}.
+We discretize it with the discrete Lagrangian
+\begin{equation}
+  L_d(\dual^k, \dual^{k+1}) = \frac{1}{\tstep} \sum\nolimits_i \Bigl( \pvol_i \norm{\centroid^{k+1}_i - \centroid^k_i}^2 + \mathrm{BW}\bigl(\mathbf{S}^k_i, \mathbf{S}^{k+1}_i\bigr) \Bigr) - \tstep\, U(\dual^k) ,
+  \label{eq:flow-lifted-discrete}
+\end{equation}
+where $\smash{\centroid^k_i = \centroid_i(\dual^k)}$, $\smash{\mathbf{S}^k_i = \mathbf{S}_i(\dual^k)}$, and
+\begin{equation}
+  \mathrm{BW}(\mathbf{A}, \mathbf{B}) = \operatorname{tr}\Bigl( \mathbf{A} + \mathbf{B} - 2\,\bigl(\mathbf{A}^{1/2} \mathbf{B} \mathbf{A}^{1/2}\bigr)^{1/2} \Bigr)
+  \label{eq:flow-lifted-bw}
+\end{equation}
+is the squared Bures--Wasserstein distance between the Gaussians of covariances $\mathbf{A}$ and $\mathbf{B}$ (up to the common factor of the volume).
+For $\smash{\mathbf{B} = \mathbf{A} + \tstep\, \dot{\mathbf{S}}}$, it equals $\smash{\tstep^2 \operatorname{tr}(\mathbf{X}\mathbf{A}\mathbf{X})}$ to leading order, with $\mathbf{X}$ from \eqref{eq:flow-lifted-lyapunov}, so $\smash{L_d \approx \tstep\, L}$.
+Each term of \eqref{eq:flow-lifted-discrete} is the transport cost of the Gaussian of a cell between two steps, which bounds from below the transport cost of the cell itself (Gelbrich's inequality).
+The derivatives of \eqref{eq:flow-lifted-bw} are
+\begin{equation}
+  \partial_{\mathbf{A}} \mathrm{BW}(\mathbf{A}, \mathbf{B}) = \mathbf{I} - \mathbf{T}_{\mathbf{A} \to \mathbf{B}} ,
+  \qquad
+  \mathbf{T}_{\mathbf{A} \to \mathbf{B}} = \mathbf{A}^{-1/2} \bigl(\mathbf{A}^{1/2} \mathbf{B} \mathbf{A}^{1/2}\bigr)^{1/2} \mathbf{A}^{-1/2} ,
+  \label{eq:flow-lifted-bw-gradient}
+\end{equation}
+where $\smash{\mathbf{T}_{\mathbf{A} \to \mathbf{B}}}$ is the linear optimal transport map between the two Gaussians ($\smash{\mathbf{T}\mathbf{A}\mathbf{T} = \mathbf{B}}$), and $\smash{\partial_{\mathbf{B}} \mathrm{BW} = \mathbf{I} - \mathbf{T}_{\mathbf{B} \to \mathbf{A}}}$ by symmetry.
+
+\paragraph{Update}
+The discrete Euler--Lagrange equations $\smash{\partial_2 L_d(\dual^{k-1}, \dual^k) + \partial_1 L_d(\dual^k, \dual^{k+1}) = 0}$ read, with the discrete momentum $\smash{\boldsymbol{\pi}^k = \partial_2 L_d(\dual^{k-1}, \dual^k)}$ and $\mathbf{G} \!:\! \mathbf{H} = \operatorname{tr}(\mathbf{G}\tr\mathbf{H})$,
+\begin{subequations}
+  \label{eq:flow-lifted-step}
+  \begin{empheq}[left={\empheqlbrace\,}]{align}
+    \sum\nolimits_i \Bigl( 2\,\pvol_i\, \mathbf{J}^{k\,t}_{\centroid,i} \bigl(\centroid_i(\dual^{k+1}) - \centroid^k_i\bigr) + \mathbf{J}^{k\,t}_{\mathbf{S},i} \!:\! \bigl(\mathbf{T}_{\mathbf{S}^k_i \to \mathbf{S}_i(\dual^{k+1})} - \mathbf{I}\bigr) \Bigr) &= \tstep\, \boldsymbol{\pi}^k - \tstep^2\, \nabla U(\dual^k) , \label{eq:flow-lifted-step-pos}
+    \\[1mm]
+    \sum\nolimits_i \Bigl( 2\,\pvol_i\, \mathbf{J}^{k+1\,t}_{\centroid,i} \bigl(\centroid^{k+1}_i - \centroid^k_i\bigr) + \mathbf{J}^{k+1\,t}_{\mathbf{S},i} \!:\! \bigl(\mathbf{I} - \mathbf{T}_{\mathbf{S}^{k+1}_i \to \mathbf{S}^k_i}\bigr) \Bigr) &= \tstep\, \boldsymbol{\pi}^{k+1} , \label{eq:flow-lifted-step-mom}
+  \end{empheq}
+\end{subequations}
+where $\smash{\mathbf{J}^k = \mathbf{J}(\dual^k)}$, and $\smash{\mathbf{J}^{k\,t}_{\mathbf{S},i} \!:\! \mathbf{G}}$ is the vector with entries $\smash{\partial_a \mathbf{S}_i \!:\! \mathbf{G}}$ over the coordinates $a$ of $\dual$.
+The first equation is $dn$ nonlinear equations for the new generators $\smash{\dual^{k+1}}$, which we solve by Newton's method with the exact derivative of $\smash{\mathbf{T}}$ and of the moments, bordered by the gauge: we require the update $\smash{\dual^{k+1} \!-\! \dual^k}$ to be orthogonal, in the volume-weighted sense, to the translations and to the dilation $\smash{\dual^k - \sum_j \pvol_j \dual^k_j}$.
+Each Newton iteration solves the weights for the volumes, evaluates the moments, and solves one dense system of size $dn \!+\! d \!+\! 1$ in the prototype.
+The second equation gives the new momentum explicitly.
+The scheme is variational, hence symplectic and momentum-preserving, and has no parameter besides $U$.
+The velocity of the particles is the rate of change of the centroids, $\smash{\dot\centroid = \mathbf{J}_{\centroid}\, \mathbf{M}^{-1} \boldsymbol{\pi}}$, and the generators move freely.
+
+With the centroid term alone, \eqref{eq:flow-lifted-step-pos} and \eqref{eq:flow-lifted-step-mom} combine into $\smash{\sum_i \pvol_i \mathbf{J}^{k\,t}_{\centroid,i} (\centroid^{k+1}_i - 2\centroid^k_i + \centroid^{k-1}_i) = -\tfrac12 \tstep^2 \nabla U(\dual^k)}$.
+For $U \!=\! 0$, the centroid acceleration then lies in the kernel of $\smash{\mathbf{J}^{k\,t}_{\centroid}\,\mathrm{diag}(\pvol)}$, \ie in the normal space of $\achievable$ at $\smash{\centroid^k}$, spanned by the generators, the translations and the arms, which is the SHAKE step \eqref{eq:flow-shake-step} without the potential.
+The deformation term is therefore the only new ingredient with respect to \S\ref{sec:flow-constrained}.
+
+\paragraph{Initial data}
+We start from a centroidal power diagram, $\smash{\dual^0 = \qq^0}$, and choose the initial generator velocity $\smash{\dot\dual^0}$ as the least-squares fit, in the metric $\mathbf{M}$, of the centroid velocities to the prescribed velocities $\smash{\vel^0}$ and of the second-moment rates to those of the affine flow of $\smash{\vel^0}$, $\smash{\dot{\mathbf{S}}_i = \nabla\vel^0\, \mathbf{S}_i + \mathbf{S}_i \nabla\vel^{0\,t}}$; the initial momentum is $\smash{\boldsymbol{\pi}^0 = 2\mathbf{M}\dot\dual^0}$.
+
+\paragraph{Potential}
+We test $U \!=\! 0$ and the quantization error of the cells about their centroids,
+\begin{equation}
+  U(\dual) = \kappa \sum\nolimits_i \operatorname{tr}\mathbf{S}_i(\dual) = \kappa \sum\nolimits_i \int_{\cell_i} \norm{\xx - \centroid_i}^2 d\xx ,
+  \label{eq:flow-lifted-potential}
+\end{equation}
+which is stationary at the centroidal initial diagram, penalizes elongated cells, and has the gradient $\smash{\nabla U = \kappa \sum_i \mathbf{J}^t_{\mathbf{S},i} \!:\! \mathbf{I}}$.
+
+\paragraph{Results}
+We use the four-vortex velocity $\smash{\vel^*(\xx) = 0.1\,(\sin 2\pi x \sin 2\pi(y - \tfrac14), \cos 2\pi x \cos 2\pi(y - \tfrac14))}$ on $[-\tfrac12, \tfrac12]^2$, which is a steady solution of the Euler equations, as both the initial velocity and the reference.
+We report the velocity error $\smash{\bigl(\sum_i \pvol_i \norm{\dot\centroid_i - \vel^*(\centroid_i)}^2 / \sum_i \pvol_i \norm{\vel^*(\centroid_i)}^2\bigr)^{1/2}}$ and the largest normalized second moment $\smash{\operatorname{tr}\mathbf{S}_i / \pvol_i^2}$ of the cells (0.160 for a regular hexagon), with $\tstep \!=\! 0.01$; Power Particles uses $\beta \!=\! \tfrac12$.
+A run breaks when the weights of a Newton iterate cannot be found, even after backtracking, because a cell collapses.
+
+\begin{center}
+\small
+\begin{tabular}{lcccc}
+  $n = 200$ & breaks at & velocity error & largest $\operatorname{tr}\mathbf{S}_i / \pvol_i^2$ & kinetic energy \\
+  \hline
+  Power Particles & --- & 7.9\% ($t \!=\! 0.5$), 23\% ($t \!=\! 3$) & 0.18--0.21 & $-2\%$ at $t \!=\! 3$ \\
+  $U = 0$ & $t \approx 0.47$ & 0.7\% ($t \!=\! 0.45$) & 0.208 ($t \!=\! 0.45$) & conserved \\
+  $\kappa = 1$ & $t \approx 0.55$ & 1.1\% ($t \!=\! 0.5$) & 0.215 ($t \!=\! 0.5$) & conserved \\
+  $\kappa = 10$ & $t \approx 1.2$ & 23\% ($t \!=\! 1$) & 0.314 ($t \!=\! 1.2$) & $-26\%$ at $t \!=\! 1$ \\
+  $\kappa = 100$ & --- & $> 100\%$ ($t \!\geq\! 1$) & 0.186 & $-70\%$ \\
+\end{tabular}
+\end{center}
+The total energy $K \!+\! U$ is conserved to $4 \!\times\! 10^{-4}$ in all runs, and Newton converges in 2 to 3 iterations per step.
+At $n \!=\! 1000$, $\kappa \in \{1, 3, 10\}$ break between $t \!=\! 0.5$ and $0.75$, and $\kappa \!=\! 30$ between $0.75$ and $1$, with velocity errors at $t \!=\! 0.5$ of 0.4\%, 0.8\%, 2.0\% and 4.9\%, against 4.2\% for Power Particles.
+Scaling the deformation term by $10^{-1}$ or $10^{-2}$ makes the generators collide within $t \!=\! 0.25$ for $U \!=\! 0$, and changes the breaking times little for $\kappa \!>\! 0$ ($\kappa \!=\! 1$: from $0.55$ to $0.8$; $\kappa \!=\! 10$: from $1.2$ to $1.3$).
+
+\paragraph{Interpretation}
+Without a potential, the scheme is very accurate in the velocities while it lasts, but each cell behaves as a material element: the strain of the flow (rate $2\pi \!\times\! 0.1$) stretches it, until it collapses, as in a Lagrangian mesh without remeshing.
+A potential such as \eqref{eq:flow-lifted-potential} resists this, but it is a lattice energy: it penalizes the deformation of the whole arrangement of cells, not only of each cell.
+Shearing the arrangement by a strain $\epsilon$ stores an energy of order $\smash{\kappa h^2 \epsilon^2}$ per unit area, with $\smash{h = 1/\sqrt{n}}$ the spacing, \ie a shear modulus of order $\smash{\kappa h^2}$.
+To hold the arrangement against a flow of strain rate $\gamma$ over the domain size $L$, its shear waves must be faster than the flow, $\smash{\sqrt{\kappa}\, h > \gamma L}$, and the stored energy is then of the order of $\smash{(\gamma L)^2 \epsilon^2}$, comparable to the kinetic energy at any resolution.
+A conservative potential thus either lets the cells collapse or turns the fluid into an elastic solid, which is what the table shows.
+The deformation kinetic energy is nonetheless needed, since without it the soft motions of the generators have no inertia.
+
+% TEMP (2026-11-25): the hybrid of the lifted step and a Lloyd step, notes/investigation-lifted.md.
+\subsection{[TEMP] Generators as the Configuration with a Lloyd Step}
+\label{sec:flow-lifted-lloyd}
+
+Power Particles keeps its cells regular through its partial Lloyd step, at the cost of about 2\% of the kinetic energy by $t \!=\! 3$ in the table above.
+We add the same step to the integrator of \S\ref{sec:flow-lifted}, with $U \!=\! 0$.
+After each step \eqref{eq:flow-lifted-step}, we move the generators towards the centroids of their cells,
+\begin{equation}
+  \dual^{k+1} \leftarrow \dual^{k+1} + \beta\,\bigl(\centroid(\dual^{k+1}) - \dual^{k+1}\bigr) ,
+  \label{eq:flow-lifted-lloyd}
+\end{equation}
+recompute the weights for the prescribed volumes, and transfer the velocities: we keep the centroid velocities $\dot\centroid$ and the second-moment rates $\smash{\dot{\mathbf{S}}}$ of the cells before the move, and set the momentum to $\smash{2\mathbf{M}\dot\dual}$ with $\dot\dual$ their least-squares fit at the moved generators, as for the initial data, projected so that it annihilates the gauge of the moved generators.
+Keeping the momentum $\smash{\boldsymbol{\pi}^{k+1}}$ itself fails within a few steps: at the moved generators, the same momentum is a large velocity along the soft motions.
+The step \eqref{eq:flow-lifted-lloyd} is not variational, so the scheme is not symplectic, but the dynamics between two such steps is the discrete Lagrangian \eqref{eq:flow-lifted-discrete}.
+
+\begin{center}
+\small
+\begin{tabular}{lcccccc}
+  velocity error, $n = 200$ & $t \!=\! 0.5$ & $1$ & $1.5$ & $2$ & $2.5$ & $3$ \\
+  \hline
+  Power Particles ($\beta \!=\! \tfrac12$) & 7.9\% & 11.8\% & 13.6\% & 17.7\% & 20.9\% & 23.1\% \\
+  Lloyd step $\beta \!=\! \tfrac12$ & 1.2\% & 4.9\% & 6.2\% & 8.1\% & 9.1\% & 10.3\% \\
+  Lloyd step $\beta \!=\! 1$ & 1.3\% & 4.0\% & 6.7\% & 7.6\% & 9.8\% & 10.3\% \\
+  \hline
+  velocity error, $n = 1000$ & $t \!=\! 0.25$ & $0.5$ & $0.75$ & $1$ & $1.25$ & $1.5$ \\
+  \hline
+  Power Particles ($\beta \!=\! \tfrac12$) & 3.2\% & 4.2\% & 6.2\% & 7.2\% & 8.1\% & 8.9\% \\
+  Lloyd step $\beta \!=\! \tfrac12$ & 0.3\% & 0.9\% & 2.2\% & 2.8\% & 3.1\% & 3.5\% \\
+\end{tabular}
+\end{center}
+The cells are as regular as those of Power Particles (largest $\smash{\operatorname{tr}\mathbf{S}_i / \pvol_i^2}$ between 0.18 and 0.22 for all runs, with $\beta \!=\! 1$ the most regular), the centroid kinetic energy stays constant, the generators remain within $0.12h$ ($\beta \!=\! \tfrac12$) or $0.02h$ ($\beta \!=\! 1$) of the centroids, and the total energy $K$ drifts up by 0.06\% ($n \!=\! 1000$, $t \!=\! 1.5$) to 0.8\% ($n \!=\! 200$, $t \!=\! 3$).
+Weaker steps do not suffice: $\beta \!=\! 0.1$ breaks at $t \!\approx\! 1.7$ and $\beta \!=\! 0.02$ before $t \!=\! 1$.
+Compared with Power Particles, the velocity error is halved at $n \!=\! 200$ and divided by 2.5 at $n \!=\! 1000$.
+The difference lies in the dynamics between the Lloyd steps: Power Particles projects the velocities onto those that keep the volumes to first order with the weights frozen, while here the volumes are kept exactly by the weights and the velocities follow from a discrete Lagrangian that includes the deformation of the cells.
+The prototype is dense (8\,s per step at $n \!=\! 1000$); the Newton matrix is a Schur complement of a sparse system in the generators and the weights, with the structure of the bordered Hessian of $\jointdual$.
 
 \subsection{Discussion}
 \label{sec:flow-discussion}
