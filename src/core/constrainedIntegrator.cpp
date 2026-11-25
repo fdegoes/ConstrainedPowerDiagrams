@@ -211,8 +211,23 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
         }
     }
 
+    // The form with sites and targets at q' = q^k + dt v^k and the known term kappa dt^2 q^k as a
+    // linear term of the objective (the force kappa q^k of eq:flow-continuous, whose gauge part is
+    // in the correction along p^k).
+    std::vector<double> linear;
+    if (_options._predictionForm) {
+        if (theta > 0.0 or _options._constrainedPotential != Potential::Quantization) {
+            res._error = "The prediction form needs the quantization potential and theta = 0.";
+            return res;
+        }
+        linear.resize(m);
+        for (size_t k = 0; k < m; ++k) {
+            targets[k] = q[k] + dt * cur._velocities[k];
+            linear[k] = kappa * dt * dt * q[k];
+        }
+    }
     std::vector<double> shifts;
-    const std::vector<double>& sites = _options._sitesAtPrediction ? targets : q;
+    const std::vector<double>& sites = (_options._sitesAtPrediction or _options._predictionForm) ? targets : q;
     res._solve = MakeJointStart(_domain, sites, targets, _volumes, 0.0, shifts, weights);
     if (not res._solve.HasConverged()) {
         // The warm start, the shifted weights of the generators p, may leave empty cells at the
@@ -231,6 +246,7 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
     if (theta > 0.0) {
         solver.SetSoftening(1.0 / invAlpha);
     }
+    solver.SetLinearTerm(linear);
     res._solve = solver.Solve(_domain, sites, targets, _volumes, generators, sides, shifts, weights, res._gauge);
     res._status = DualSolver::GetStatusString(res._solve._status);
     res._iterations = res._solve._iterations;
@@ -274,7 +290,8 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
         double l = weights[i];
         for (int c = 0; c < dim; ++c) {
             const size_t k = size_t(dim) * i + size_t(c);
-            next._positions[k] = targets[k] - invAlpha * shifts[k] - s * generators[k] - t[c] - arms[k];
+            next._positions[k] = targets[k] + (linear.empty() ? 0.0 : linear[k]) - invAlpha * shifts[k] -
+                                 s * generators[k] - t[c] - arms[k];
             next._velocities[k] = (next._positions[k] - q[k]) / dt;
             nextGenerators[k] = sites[k] + shifts[k];
             l += shifts[k] * shifts[k] + 2.0 * shifts[k] * (sites[k] - targets[k]);

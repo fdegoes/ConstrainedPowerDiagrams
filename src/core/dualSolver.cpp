@@ -786,6 +786,7 @@ ConstrainedJointSolver::Solve(
         }
     }
     JointDual dual(domain, sites, targets, volumes, _alpha, JointDual::Unknowns::ShiftsAndWeights);
+    dual.SetLinearTerm(_linearTerm);
     Vector z = _PackInitial(dual, shifts, weights);
     _BuildConstraints(dual, direction, sides);
 

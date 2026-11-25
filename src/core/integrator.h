@@ -127,6 +127,11 @@ struct IntegratorOptions
     // u = p - sites, so the sites only choose the homothety of the generators and the Newton path;
     // the new particles are the same.
     bool _sitesAtPrediction = false;
+    // Constrained (quantization potential, theta = 0): the correction in the form
+    //   q^{k+1} = q' - kappa dt^2 [s p^k + t + sum_B s_B (p^k - p^k_{c_B}) - q^k],  q' = q^k + dt v^k,
+    // solved as the joint dual with sites and targets at q', the linear term kappa dt^2 q^k in the
+    // shifts (JointDual::SetLinearTerm) and the gauge constraints of eq:flow-line-constraint.
+    bool _predictionForm = false;
 };
 
 // One time step of a particle fluid whose particles carry the prescribed

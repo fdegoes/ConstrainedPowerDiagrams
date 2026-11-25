@@ -444,6 +444,8 @@ public:
 
     // Stiffness alpha of the softened objective G_alpha, HUGE_VAL (the default) for G.
     void SetSoftening(double alpha) { _alpha = alpha; }
+    // Linear term of the objective in the shifts (JointDual::SetLinearTerm; empty: none).
+    void SetLinearTerm(const std::vector<double>& b) { _linearTerm = b; }
 
 protected:
     // Sets the border rows of the damped steps, and the gauge from the
@@ -461,6 +463,7 @@ private:
     std::vector<Vector> _rows;
     Gauge               _gauge;
     double              _alpha = HUGE_VAL;
+    std::vector<double> _linearTerm;
 };
 
 // Maximizes the volume dual F (latex/background.tex, eq:volume-dual) over the

@@ -71,6 +71,11 @@ public:
     // Build().
     void SetFixedWeights(const std::vector<double>& weights) { _fixedWeights = weights; }
 
+    // Optional linear term 2 sum_i Vbar_i u_i . b_i in the shifts (dim per site; empty: none),
+    // e.g. a known part of the correction of the constrained integrator. It adds 2 Vbar_i b_i to
+    // the shift gradient and leaves the Hessian unchanged.
+    void SetLinearTerm(const std::vector<double>& b) { _linearTerm = b; }
+
     int GetDimension() const { return _dim; }
     int GetNumSites() const { return int(_volumes.size()); }
     int GetNumVariables() const { return GetStride() * GetNumSites(); }
@@ -203,6 +208,7 @@ private:
     double                     _volumeTolerance = 1e-8;
     double                     _shiftTolerance = 1e-8;
     std::vector<double>        _fixedWeights;
+    std::vector<double>        _linearTerm;
     double                     _hessianMinDistanceRatio = 0.0;
     double                     _pairRadiusRatio = 0.0;
     double                     _pairScale = 1.0;
