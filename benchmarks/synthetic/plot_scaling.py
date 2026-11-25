@@ -15,6 +15,7 @@ Usage:
   external/bourne/.venv/bin/python benchmarks/synthetic/plot_scaling.py
       [--log benchmarks/overnight/2026-11-20/log-synthetic.csv]
       [--out latex/figures/synthetic] [--md stats.md]
+  3D: --log benchmarks/synthetic/results3d-linux-2026-11-24/ours.csv --name scaling3d.pdf
 """
 
 import argparse
@@ -49,7 +50,8 @@ def load(path):
 
 
 def ours(rows):
-    return [r for r in rows if r["method"] == "our H" and r["converged"] == "True"]
+    # the 2D overnight log has a method column; the CSV of run_synthetic.py (3D) holds our runs only
+    return [r for r in rows if r.get("method", "our H") == "our H" and r["converged"] == "True"]
 
 
 def groups(rows):
@@ -106,6 +108,7 @@ def plot(g, index, ylabel, path, reference):
     plt.close(fig)
 
 
+ITER_YMAX = 40  # top of the iteration axis of plot_combined (2D medians reach 38)
 NOISE_STYLE = {"0": ("-", "o", "low"), "1": ("-", "s", "mid"), "2": ("-", "^", "high")}  # line, marker, label
 
 
@@ -133,6 +136,8 @@ def plot_combined(g, path):
             ax.annotate("$\\propto n$", (25, c * 25), xytext=(3, -8), textcoords="offset points",
                         fontsize=7, color="#8a8880")
             ax.set_yscale("log")
+        else:
+            ax.set_ylim(0, ITER_YMAX)                   # the same in 2D and 3D, so that the two figures compare
         ax.set_xscale("log")
         ax.set_xlim(8, 14000)
         if index == 1:                                  # the shared n axis, labelled under the bottom panel only
@@ -167,7 +172,7 @@ def slope(g, key, index):
 def summary(rows, g):
     out = []
     ok = ours(rows)
-    total = [r for r in rows if r["method"] == "our H"]
+    total = [r for r in rows if r.get("method", "our H") == "our H"]
     out.append(f"Our H converged on {len(ok)} of {len(total)} synthetic cases "
                f"(rule 3 at {TOL:g}); the iterations range from {min(int(r['iterations']) for r in ok)} "
                f"to {max(int(r['iterations']) for r in ok)}, with a median of "
@@ -222,19 +227,21 @@ def main():
     ap.add_argument("--log", default=os.path.join(ROOT, "benchmarks/overnight/2026-11-20/log-synthetic.csv"))
     ap.add_argument("--out", default=os.path.join(ROOT, "latex/figures/synthetic"))
     ap.add_argument("--md", default=None, help="also write the statistics to this markdown file")
+    ap.add_argument("--name", default="scaling.pdf", help="file name of the figure in --out (3D: scaling3d.pdf)")
     ap.add_argument("--panels", action="store_true", help="also write the per-noise-level figures")
     args = ap.parse_args()
 
     rows = load(args.log)
     g = groups(ours(rows))
     os.makedirs(args.out, exist_ok=True)
-    plot_combined(g, os.path.join(args.out, "scaling.pdf"))
+    plot_combined(g, os.path.join(args.out, args.name))
     if args.panels:   # the former two figures, one panel per noise level
         plot(g, 0, "time (ms)", os.path.join(args.out, "scaling-time.pdf"), reference=True)
         plot(g, 1, "iterations", os.path.join(args.out, "scaling-iterations.pdf"), reference=False)
 
     lines = ["## Our H on the synthetic benchmark", ""] + summary(rows, g)
-    lines += ["## Matched cases (seed 1, n <= 500)", ""] + comparison(rows) + [""]
+    if any("method" in r for r in rows[:1]):   # their methods are in the 2D overnight log only
+        lines += ["## Matched cases (seed 1, n <= 500)", ""] + comparison(rows) + [""]
     text = "\n".join(lines)
     print(text)
     if args.md:
