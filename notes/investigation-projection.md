@@ -90,7 +90,13 @@ tolerance 1e-10), largest distance to the start:
 - New properties with respect to PP: exactly centroidal frames, exact volumes, time-reversibility,
   a conserved total energy. Missing: PP's robustness and its kinetic energy (PP 0.998 K0 at t = 1).
 
-## Open
+## The stall at t ~ 0.8 (kappa = 100)
 
-- The Newton stalls at t ~ 0.8-0.9 (kappa <= 1000): their cause (merging generators?) and whether
-  halving the step (--retry) passes them.
+Halving the step down to dt / 32 (--retry 5) does not pass it. Frames 0-81: the largest NSM of the
+cells rises from 0.175 to 0.237 (mean 0.1616 -> 0.1698), the closest particles from 0.90 h to
+0.64 h, and the closest generators from 0.90 h to 0.34 h relative to their scale. The cells deform
+with the flow (the Lagrangian-mesh degradation of notes/investigation-lifted.md) until the
+projection's diagram degenerates; kappa = 100 does not keep them regular. The generators of the
+symmetric step have half the particles' scale (rms spread 0.204 against 0.408: its multiplier is
+half the projection's); alpha = 2 / (kappa dt^2), which restores the scale, fails at the first
+step.

@@ -461,6 +461,100 @@ Compared with Power Particles, the velocity error is halved at $n \!=\! 200$ and
 The difference lies in the dynamics between the Lloyd steps: Power Particles projects the velocities onto those that keep the volumes to first order with the weights frozen, while here the volumes are kept exactly by the weights and the velocities follow from a discrete Lagrangian that includes the deformation of the cells.
 The prototype is dense (8\,s per step at $n \!=\! 1000$); the Newton matrix is a Schur complement of a sparse system in the generators and the weights, with the structure of the bordered Hessian of $\jointdual$.
 
+% TEMP (2026-11-25): the correction of 5.2 as a projection, notes/investigation-projection.md.
+\subsection{[TEMP] Constrained Integrator with Projections}
+\label{sec:flow-projection}
+
+The correction \eqref{eq:flow-shake-step-corr} moves the prediction along the current generators $\smash{\dual^k}$, which requires the gauge constraints of \eqref{eq:flow-line-constraint} and has no solution when this line misses the realizable set.
+We now replace it by a projection onto $\achievable$, computed with $\jointdual_\alpha$ and without any gauge constraint.
+
+\paragraph{The projection as one maximization of $\jointdual_\alpha$}
+By \eqref{eq:regularized-projection}, the maximizer of $\jointdual_\alpha$ with sites $\qq$ and prescribed centroids $\tcentroid$ has its centroids at the volume-weighted projection of $\smash{\tcentroid + \qq/\alpha}$ onto $\achievable$, for any $\alpha \!>\! 0$.
+Hence, for any point $\mathbf{z}$, the maximizer of $\jointdual_\alpha$ with sites $\smash{\qq^k}$ and prescribed centroids $\smash{\mathbf{z} - \qq^k/\alpha}$ has the centroids
+\begin{equation}
+  \centroid = \mathrm{Proj}_{\achievable}(\mathbf{z}) = \arg\min_{\centroid' \in \achievable} \sum\nolimits_i \pvol_i \norm{\centroid'_i - \mathbf{z}_i}^2 ,
+  \qquad
+  \dual_i = \alpha\,(\mathbf{z}_i - \centroid_i) ,
+  \label{eq:flow-projection}
+\end{equation}
+where the generators $\dual$ follow from $\smash{\shift_i = \alpha (\tcentroid_i - \centroid_i)}$.
+The choice of $\alpha$ and of the sites does not change the projection, only the scale of the generators and the conditioning of the solve; we take $\smash{\alpha = 1/(\kappa \tstep^2)}$, so that the generators remain close to the particles.
+Since $\achievable$ is convex, the projection always exists and is unique.
+The centroids of power diagrams form the boundary of $\achievable$, whose outward normals are the generators, up to the translations (since $\achievable$ lies in the affine subspace $\smash{\sum_i \pvol_i \centroid_i = \sum_i \pvol_i \domainCentroid}$) and to the localized homotheties at cut cells.
+A step along the tangent space at a boundary point leaves the convex set $\achievable$, and the dilation of \eqref{eq:flow-shake-step-pred} pushes further outward, so the prediction lies outside $\achievable$ and its projection is the centroids of a power diagram.
+The normal at the projection, including its arms, is returned by the maximization itself, so the gauge constraints and the search for cut cells are no longer needed, and each Newton step is a single sparse solve.
+
+\paragraph{Three corrections}
+With the prediction $\smash{\pred^{k+1} = (1 + \kappa\tstep^2)\,\qq^k + \tstep\,\vel^k}$ of \eqref{eq:flow-shake-step-pred}, we compare the following corrections onto the boundary of $\achievable$:
+\begin{subequations}
+  \label{eq:flow-projection-steps}
+  \begin{alignat}{2}
+    &\text{SHAKE:} \quad & \qq^{k+1} &= \pred^{k+1} - s\,\dual^k - \translation - \textstyle\sum_B s_B (\dots) , \label{eq:flow-projection-shake} \\
+    &\text{projection:} \quad & \qq^{k+1} &= \mathrm{Proj}_{\achievable}\bigl(\pred^{k+1}\bigr) , \label{eq:flow-projection-plain} \\
+    &\text{symmetric:} \quad & \qq^{k+1} &= \pred^{k+1} + \mu\,\bigl(\mathbf{n}^{k-1} + \mathbf{n}^{k+1}\bigr) + \translation , \label{eq:flow-projection-symmetric}
+  \end{alignat}
+\end{subequations}
+each with $\smash{\qq^{k+1}}$ on the boundary of $\achievable$ and $\smash{\vel^{k+1} = (\qq^{k+1} - \qq^k)/\tstep}$.
+SHAKE applies the constraint force along the normal at $\smash{\qq^k}$, the projection along the normal at $\smash{\qq^{k+1}}$, which makes the step implicit in the constraint, and neither symplectic nor time-reversible.
+In the two-step form, the symmetric step reads
+\begin{equation}
+  \qq^{k+1} - 2\,\qq^k + \qq^{k-1} = \kappa\tstep^2\,\qq^k + \mu\,\bigl(\mathbf{n}^{k-1} + \mathbf{n}^{k+1}\bigr) + \translation ,
+  \label{eq:flow-projection-twostep}
+\end{equation}
+which is invariant under the exchange of $k \!-\! 1$ and $k \!+\! 1$, hence time-reversible, and agrees with SHAKE up to $\smash{O(\tstep^2)}$ in the normal since $\smash{\mathbf{n}^{k-1} + \mathbf{n}^{k+1} = 2\,\mathbf{n}^k + O(\tstep^2)}$.
+(The symmetric projection of \citet{Hairer2006GNI}, which uses the normals at $k$ and $k \!+\! 1$, is time-reversible for one-step maps, but not in this two-step form, in which SHAKE itself is the symmetric scheme.)
+
+The symmetric step needs normals of a fixed scale, while our constraint has no closed form.
+We use the gradient of the gauge function of $\achievable$ about its interior point $\mathbf{o}$ with every centroid at the domain centroid $\domainCentroid$, \ie the normals
+\begin{equation}
+  \mathbf{n}_i = \frac{\dual_i - \bar\dual}{\sum_j \pvol_j\, (\dual_j - \bar\dual)\tr (\centroid_j - \domainCentroid)} ,
+  \qquad
+  \bar\dual = \frac{\sum_j \pvol_j \dual_j}{\sum_j \pvol_j} ,
+  \label{eq:flow-projection-normal}
+\end{equation}
+from the generators $\dual$ and centroids $\centroid$ of a power diagram.
+In these units, the projection \eqref{eq:flow-projection} satisfies $\smash{\mathbf{z} - \centroid = \lambda\,\mathbf{n} + \translation}$ with the multiplier $\smash{\lambda(\mathbf{z}) = \sum_i \pvol_i\, (\mathbf{z}_i - \centroid_i)\tr (\centroid_i - \domainCentroid)}$.
+The symmetric step \eqref{eq:flow-projection-symmetric} is thus the projection of $\smash{\mathbf{z}(\mu) = \pred^{k+1} + \mu\,\mathbf{n}^{k-1}}$ whose multiplier is $-\mu$, \ie the root of $\smash{\mu + \lambda(\mathbf{z}(\mu)) = 0}$, which we find by a secant search with one projection per evaluation (about four per step).
+We warm-start each projection from the generators $\alpha(\mathbf{z} - \centroid)$, with $\centroid$ the previous projection, and the weights that realize the prescribed volumes for them.
+
+\paragraph{Results}
+On the four-vortex flow with $n \!=\! 5000$ and $\tstep \!=\! 0.01$, SHAKE stalls (Newton) at the second step for $\kappa \!\geq\! 100$, and at the third or fourth step for $\kappa \!=\! 1$.
+The projection runs for every $\kappa \!\geq\! 3$, but damps the kinetic energy (0.0050 at $t \!=\! 0$) increasingly with $\kappa$; at $t \!=\! 0.3$:
+\begin{center}
+\small
+\begin{tabular}{lcccccc}
+  $\kappa$ & 3 & 10 & 30 & 100 & 1000 & $10^4$ \\
+  \hline
+  $K(0.3)$ & 0.00490 & 0.00470 & 0.00416 & 0.00273 & 0.00001 & 0.00000 \\
+\end{tabular}
+\end{center}
+Projecting from a distance $\delta$ onto a boundary of curvature $A$ contracts the tangential motion by about $1/(1 + \delta A)$, and the boundary of $\achievable$ is strongly curved along the soft motions of the generators, while $\delta \sim \kappa \tstep^2 \norm{\qq}$.
+For comparison, Power Particles loses 0.2\% of its kinetic energy by $t \!=\! 1$.
+
+The symmetric step conserves the total energy $\smash{E = K + \kappa \cpot}$ after an initial drop of about 1\%, while the kinetic energy exchanges with the potential, as in \S\ref{sec:flow-implicit}:
+\begin{center}
+\small
+\begin{tabular}{lccc}
+  $\kappa$ & stalls at & $K$ at $t \!=\! 0.2$ / $0.4$ / $0.6$ / $0.8$ & $E$ at $t \!=\! 0$ / $0.2$ / $0.8$ \\
+  \hline
+  Power Particles & --- & 0.00500 / 0.00500 / 0.00499 / 0.00499 & --- \\
+  30 & 0.84 & 0.00498 / 0.00497 / 0.00495 / 0.00493 & 0.00597 / 0.00595 / 0.00596 \\
+  100 & 0.82 & 0.00494 / 0.00490 / 0.00485 / 0.00479 & 0.00823 / 0.00818 / 0.00818 \\
+  300 & 0.90 & 0.00481 / 0.00471 / 0.00458 / 0.00447 & 0.01470 / 0.01455 / 0.01456 \\
+  1000 & 0.94 & 0.00442 / 0.00414 / 0.00386 / 0.00371 & 0.03732 / 0.03687 / 0.03688 \\
+  $10^4$ & --- & 0.00187 / 0.00121 / 0.00083 / 0.00079 & 0.32821 / 0.32563 / 0.32599 \\
+\end{tabular}
+\end{center}
+At $\kappa \!=\! 3$ it keeps $K \!=\! 0.00500$ up to $t \!=\! 0.2$ and stalls at $t \!=\! 0.21$.
+The frames are exactly centroidal (largest centroid gap $10^{-11}$ or less, against $10^{-3}$ for Power Particles) with exact volumes.
+Halving the step down to $\tstep/32$ does not pass the stall at $\kappa \!=\! 100$, so it is caused by the configuration rather than the step: up to the stall, the largest normalized second moment of the cells rises from 0.175 to 0.237 and the closest generators approach from $0.9h$ to $0.34h$, \ie the cells deform with the flow as in \S\ref{sec:flow-lifted}, which this potential does not prevent.
+Running $N$ steps, reversing the velocity and running $N$ steps back returns the particles to their start within $5 \!\times\! 10^{-7} h$ for the symmetric step ($\kappa \!=\! 100$, $N \!=\! 10$, solver tolerance $10^{-10}$), against $7 \!\times\! 10^{-2} h$ for the projection.
+
+\paragraph{Assessment}
+The projection makes the correction of \S\ref{sec:flow-constrained} always solvable, without gauges, at the cost of a damping that grows with $\kappa$.
+The symmetric step keeps the time-reversibility and the energy conservation of \S\ref{sec:flow-constrained} and runs about thirty times longer than SHAKE.
+Compared with Power Particles, it adds exactly centroidal frames, exact volumes, time-reversibility and a conserved total energy, but its kinetic energy exchanges with the potential, and it still stalls around $t \!\approx\! 0.8$--$0.9$.
+
 \subsection{Discussion}
 \label{sec:flow-discussion}
 
