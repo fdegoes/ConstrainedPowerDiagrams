@@ -47,4 +47,4 @@ benchmarks/pp2d/pp2/bin/
 benchmarks/overnight/*/synthetic/
 
 # Power Particles experiment outputs (frames, tens of MB per run)
-experiments/pp2d/runs/
+experiments/*/runs/

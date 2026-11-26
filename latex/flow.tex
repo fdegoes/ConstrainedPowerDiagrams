@@ -155,6 +155,14 @@ Each iteration computes the Newton system of $\jointdual$ bordered by the $d \!+
 As discussed in Appendix~\ref{sec:appendix-bordered}, each Newton step costs $d \!+\! b \!+\! 1$ solves of a sparse linear system with the Hessian of $\jointdual$, followed by a dense $(d + b) \times (d + b)$ system for the gauge, where $b \!=\! 1$ unless the dual graph has cut cells. %, and the gauge of the solution follows from one more such step at convergence.
 At convergence, the centroids are the new particles $\smash{\qq^{k+1}}$ and the generators $\smash{\qq^k \!+\! \shift}$ give the next direction $\smash{\dual^{k+1}}$.
 
+Although each step reduces to a single concave maximization, this integrator has three shortcomings in practice.
+First, the correction \eqref{eq:flow-shake-step-corr} only moves the prediction within the affine subspace spanned by the current generators $\smash{\dual^k}$, the translations and the localized homotheties, so it has no solution when this subspace misses $\achievable$, in which case \eqref{eq:flow-line-constraint} has no maximizer.
+Second, the potential has unit strength, whereas the flow deforms the arrangement of the particles on the much shorter time scale $\smash{h/\norm{\vel}}$, with $h$ the mean spacing of the particles.
+The potential therefore restores the arrangement too slowly, and the generators drift away from the particles until the power diagram degenerates: on the four-vortex flow with $n \!=\! 5000$ particles and $\tstep \!=\! 10^{-3}$, this happens after about twenty steps.
+Third, some motions of the generators, such as an anisotropic stretch of all of them, barely move the centroids, so the generators respond strongly to small motions of the particles.
+Since the force \eqref{eq:flow-potential-gradient} acts through the generators, the potential is stiff along these motions, and the explicit update \eqref{eq:flow-discrete} is stable only for time steps that shrink as this response grows.
+Strengthening the potential to counter the drift makes it stiffer still, so no choice of the time step resolves both issues.
+
 \subsection{Implicit Constrained Integrator}
 \label{sec:flow-implicit}
 

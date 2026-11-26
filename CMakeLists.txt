@@ -263,6 +263,9 @@ if(PP_BUILD_TESTS)
 
     add_executable(introFigure benchmarks/figures/introFigure.cpp)
     target_link_libraries(introFigure PRIVATE pp_core)
+
+    add_executable(solveCells benchmarks/cells/solveCells.cpp)
+    target_link_libraries(solveCells PRIVATE pp_core)
 endif()
 
 ###########
