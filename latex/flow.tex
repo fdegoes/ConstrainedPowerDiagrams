@@ -597,6 +597,7 @@ On the four-vortex flow ($n \!=\! 5000$, $\tstep \!=\! 0.01$), with the kinetic 
 \end{tabular}
 \end{center}
 The largest volume error is $\smash{4 \!\times\! 10^{-12}}$ against $\smash{5 \!\times\! 10^{-3}}$ for Power Particles.
+Over a longer run, $\kappa \!=\! 10$ and $\beta \!=\! \tfrac12$ keep the velocity error below that of Power Particles (1.8 / 2.1 / 2.4\% against 2.4 / 2.8 / 3.0\% at $t \!=\! 1.5$ / $2$ / $2.7$) and the cells as regular (largest normalized second moment 0.208 against 0.215 at $t \!=\! 2.7$, without growth), while the kinetic energy decreases by 2\% against 0.8\%; the run then stops at $t \!\approx\! 2.8$ on a Newton solve of a projection that does not converge, not on a degeneration of the cells.
 With $\beta \!=\! \tfrac12$, the Lloyd step removes the stall of \S\ref{sec:flow-projection} at every $\kappa$ tested, while $\beta \!=\! 0.1$ only delays it ($t \!\approx\! 0.95$ for $\kappa \!=\! 100$).
 The kinetic energy still exchanges with the potential, increasingly with $\kappa$, so the smallest $\kappa$ is the most accurate; but $\kappa \!\leq\! 3$ stalls in the first steps, where the generators $\smash{\alpha(\mathbf{z} - \centroid)}$, with $\smash{\alpha = 1/(\kappa\tstep^2)}$, are far from the particles, and $\kappa \!=\! 30$ with $\beta \!=\! 1$ stalls at the second step.
 

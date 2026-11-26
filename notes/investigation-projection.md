@@ -126,3 +126,9 @@ Largest volume error 4e-12 (PP 5e-3). kappa <= 3 stalls in the first steps (Newt
 projection, the generators alpha (z - c) far from the particles); kappa = 30 with beta = 1 stalls at
 the second step. At kappa = 10, beta = 1/2: PP's regularity and spacing, a lower velocity error,
 0.8% of K lost (PP 0.2%), exact centroidal frames and volumes; about five projections per step.
+
+Longer run, kappa 10, beta 1/2 (t = 1.5 / 2 / 2.7): K 0.00494 / 0.00492 / 0.00490 (PP 0.00498 /
+0.00497 / 0.00496), velocity error 1.8 / 2.1 / 2.4% (PP 2.4 / 2.8 / 3.0%), max NSM 0.214 / 0.213 /
+0.208 (PP 0.216 / 0.207 / 0.215), closest pair 0.76 / 0.72 / 0.76 h. Stops at t ~ 2.8: a projection's
+Newton solve does not converge (the cells are regular, so not the degeneration of the stall without
+the Lloyd step). Open: the robustness of that solve (--retry, a fallback start).
