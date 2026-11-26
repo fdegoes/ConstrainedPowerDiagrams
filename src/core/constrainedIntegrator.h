@@ -54,6 +54,15 @@ private:
     // and the localized homotheties p_i - p_c on each side (latex/flow.tex,
     // the RATTLE paragraph). False if the projection system is singular.
     bool _ProjectVelocities(const ShiftedDiagram& diagram, ParticleState& state) const;
+    // The step with IntegratorOptions::_correction Projection or Symmetric, from the prepared state
+    // cur with its generators and shifted weights; res holds the start measures.
+    StepResult _ProjectionStep(
+        ParticleState& state,
+        const ParticleState& cur,
+        const std::vector<double>& generators,
+        const std::vector<double>& lambda,
+        double dt,
+        StepResult res) const;
 };
 
 } // namespace PP

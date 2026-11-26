@@ -283,7 +283,7 @@ _Usage()
     std::cerr << "usage: runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir> "
                  "[--integrator powerparticles|constrained|softened|gm] [--frames N] [--every K] "
                  "[--alpha A] [--stiffness k] [--maxiter N] [--volumetol T] [--lloydtol T] [--lloyditers N] "
-                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--sites particles|prediction] [--form prediction] [--threads N] [--retry N] [--centroidal-frames] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
+                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--sites particles|prediction] [--form prediction] [--correction shake|projection|symmetric] [--projalpha A] [--reverse-at N] [--threads N] [--retry N] [--centroidal-frames] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
               << std::endl;
     return 2;
 }
@@ -300,6 +300,7 @@ main(int argc, char** argv)
     std::string kindName = "powerparticles";
     int frames = 100, every = 1, retries = 0;
     bool centroidalFrames = false;
+    int reverseAt = 0;
     bool writeFrames = true, writeEnergy = true;
     PP::IntegratorOptions options;
     Integrator::Parameters params;
@@ -382,6 +383,22 @@ main(int argc, char** argv)
         } else if (a == "--form") {
             // Constrained: "prediction", the correction with sites and targets at q^k + dt v^k.
             options._predictionForm = (v == "prediction");
+        } else if (a == "--correction") {
+            // Constrained: "shake" (eq:flow-shake-step-corr), "projection" (Proj_C of the prediction) or
+            // "symmetric" (the reversible projection along n^{k-1} + n^{k+1}).
+            if (v == "shake") {
+                options._correction = PP::IntegratorOptions::ConstrainedCorrection::Shake;
+            } else if (v == "projection") {
+                options._correction = PP::IntegratorOptions::ConstrainedCorrection::Projection;
+            } else if (v == "symmetric") {
+                options._correction = PP::IntegratorOptions::ConstrainedCorrection::Symmetric;
+            } else {
+                return _Usage();
+            }
+        } else if (a == "--reverse-at") {
+            reverseAt = std::stoi(v);  // reverse the motion after this frame (one step per frame), report the return error
+        } else if (a == "--projalpha") {
+            options._projectionAlpha = std::stod(v);  // constrained projections: alpha of G_alpha (0: 1 / (kappa dt^2))
         } else if (a == "--sites") {
             // Constrained: the sites of the correction, "particles" (default) or "prediction".
             options._sitesAtPrediction = (v == "prediction");
@@ -541,6 +558,7 @@ main(int argc, char** argv)
     };
     writeFrame(0);
     log(0, 0.0, 0, 0, r, r._measures);
+    const std::vector<double> startPositions = state._positions;
 
     double t = 0.0;
     for (int frame = 1; frame <= frames; ++frame) {
@@ -614,6 +632,56 @@ main(int argc, char** argv)
         }
         std::cout << "frame " << frame << "/" << frames << "  t " << t << "  substeps " << substeps
                   << "  max vol err " << r._maxVolumeError << std::endl;
+        if (frame == reverseAt) {
+            // Time reversal of the two-step scheme: one more step gives q^{N+1}; the reversed state is
+            // q^N with the velocity -(q^{N+1} - q^N) / dt, whose next step is q^{N-1} for a
+            // reversible scheme. The symmetric projection also needs the normal n^{N+1} as its
+            // previous normal (IntegratorOptions::ConstrainedCorrection::Symmetric).
+            ParticleState atN = state;
+            const Integrator::Result rr = integrator->Step(state, pp._dt);
+            if (not rr.HasConverged()) {
+                std::cerr << "reversal: the extra step failed" << std::endl;
+                return 1;
+            }
+            const size_t m = state._positions.size(), n = volumes.size();
+            double total = 0.0, D = 0.0;
+            double center[2] = {0.0, 0.0}, mean[2] = {0.0, 0.0};
+            for (size_t i = 0; i < n; ++i) {
+                total += volumes[i];
+                for (int c = 0; c < 2; ++c) {
+                    center[c] += volumes[i] * state._positions[2 * i + c];
+                    mean[c] += volumes[i] * (state._positions[2 * i + c] + state._shifts[2 * i + c]);
+                }
+            }
+            std::vector<double> normal(m);
+            for (size_t i = 0; i < n; ++i) {
+                for (int c = 0; c < 2; ++c) {
+                    const size_t k = 2 * i + c;
+                    normal[k] = state._positions[k] + state._shifts[k] - mean[c] / total;
+                    D += volumes[i] * normal[k] * (state._positions[k] - center[c] / total);
+                }
+            }
+            for (double& x : normal) {
+                x /= D;
+            }
+            ParticleState reversed = atN;
+            for (size_t k = 0; k < m; ++k) {
+                reversed._velocities[k] = -state._velocities[k];
+            }
+            reversed._forces = normal;
+            state = reversed;
+            std::cout << "reversal at frame " << frame << std::endl;
+        }
+    }
+    if (reverseAt > 0) {
+        const double h = std::sqrt(domain.GetVolume() / double(volumes.size()));
+        double err = 0.0;
+        for (size_t i = 0; i < volumes.size(); ++i) {
+            err = std::max(err, std::hypot(state._positions[2 * i] - startPositions[2 * i],
+                                           state._positions[2 * i + 1] - startPositions[2 * i + 1]));
+        }
+        std::cout << "reversal: max |q - q0| = " << err / h << " h after " << frames - reverseAt
+                  << " reversed steps" << std::endl;
     }
     if (pending._active) {
         PP::FlowMeasures last;

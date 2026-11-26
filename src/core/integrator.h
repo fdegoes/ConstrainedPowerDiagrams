@@ -132,6 +132,31 @@ struct IntegratorOptions
     // solved as the joint dual with sites and targets at q', the linear term kappa dt^2 q^k in the
     // shifts (JointDual::SetLinearTerm) and the gauge constraints of eq:flow-line-constraint.
     bool _predictionForm = false;
+    // Constrained (quantization potential, theta = 0): the correction of the prediction
+    // qtilde = (1 + kappa dt^2) q^k + dt v^k (eq:flow-shake-step-pred) back onto the realizable
+    // centroids, the boundary of the convex set C.
+    //   Shake       along the generators p^k with the gauge constraints (eq:flow-shake-step-corr).
+    //   Projection  q^{k+1} = Proj_C(qtilde), the Vbar-weighted projection: the normal is that of
+    //               the new diagram. By eq:regularized-projection, the maximizer of G_alpha with
+    //               sites q and targets z - q / alpha has the centroids Proj_C(z) for any alpha, so
+    //               each projection is one G_alpha solve, without gauge constraints.
+    //   Symmetric   q^{k+1} = qtilde + mu (n^{k-1} + n^{k+1}) + t with q^{k+1} on the boundary of C:
+    //               symmetric in k - 1 <-> k + 1, hence time-reversible. The normals are scaled as
+    //               the gradient of the gauge function of C about its interior point (every centroid
+    //               at the domain centroid o), n_i = p^c_i / sum_j Vbar_j p^c_j . (c_j - o), with
+    //               p^c the generators minus their Vbar-weighted mean; mu by a secant search, one
+    //               projection per evaluation.
+    enum class ConstrainedCorrection
+    {
+        Shake,
+        Projection,
+        Symmetric
+    };
+    ConstrainedCorrection _correction = ConstrainedCorrection::Shake;
+    // Constrained, Projection and Symmetric: alpha of the G_alpha solves (0: 1 / (kappa dt^2), or
+    // 1 / dt^2 for kappa = 0). It only scales the generators, alpha (z - Proj_C(z)), and the
+    // conditioning of the solve, not the projection.
+    double _projectionAlpha = 0.0;
 };
 
 // One time step of a particle fluid whose particles carry the prescribed

@@ -165,6 +165,14 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
         res._error = "The Newmark weight needs the quantization potential.";
         return res;
     }
+    if (_options._correction != IntegratorOptions::ConstrainedCorrection::Shake) {
+        if (theta > 0.0 or _options._constrainedPotential != Potential::Quantization or _options._predictionForm or
+            _options._sitesAtPrediction) {
+            res._error = "The projections need the quantization potential, theta = 0 and the default form.";
+            return res;
+        }
+        return _ProjectionStep(state, cur, generators, lambda, dt, res);
+    }
     if (_options._constrainedPotential == Potential::Volume) {
         VolumeSolver volumeSolver(_params._solver);
         const DualSolver::Result vr = volumeSolver.Solve(_domain, q, _volumes, weights);
@@ -299,6 +307,224 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
         nextLambda[i] = l;
     }
     _SetDiagram(next, nextGenerators, nextLambda);
+    ShiftedDiagram diagram;
+    if (not _BuildDiagram(next, diagram, res._error)) {
+        return res;
+    }
+    if (_options._velocityProjection == IntegratorOptions::VelocityProjection::EveryStep and
+        not _ProjectVelocities(diagram, next)) {
+        res._error = "The projection of the velocities is singular.";
+        return res;
+    }
+    _Finish(diagram, next, res);
+    res._converged = true;
+    state = std::move(next);
+    return res;
+}
+
+ConstrainedIntegrator::StepResult
+ConstrainedIntegrator::_ProjectionStep(
+    ParticleState& state,
+    const ParticleState& cur,
+    const std::vector<double>& generators,
+    const std::vector<double>& lambda,
+    double dt,
+    StepResult res) const
+{
+    using Correction = IntegratorOptions::ConstrainedCorrection;
+    const int dim = _GetDimension();
+    const std::vector<double>& q = cur._positions;
+    const size_t m = q.size();
+    const size_t n = _volumes.size();
+    const double kappa = _options._stiffness;
+    const double alpha = _options._projectionAlpha > 0.0 ? _options._projectionAlpha
+                                                          : 1.0 / ((kappa > 0.0 ? kappa : 1.0) * dt * dt);
+    // The interior point o of C: every centroid at the domain centroid.
+    std::vector<double> center(size_t(dim), 0.0);
+    double total = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        total += _volumes[i];
+        for (int c = 0; c < dim; ++c) {
+            center[size_t(c)] += _volumes[i] * q[dim * i + c];
+        }
+    }
+    for (double& x : center) {
+        x /= total;
+    }
+    // Normal of C at the centroids c of the diagram of generators p, scaled as the gradient of the
+    // gauge function of C about o.
+    auto normal = [&](const std::vector<double>& p, const std::vector<double>& c, std::vector<double>& nrm) {
+        std::vector<double> mean(size_t(dim), 0.0);
+        for (size_t i = 0; i < n; ++i) {
+            for (int a = 0; a < dim; ++a) {
+                mean[size_t(a)] += _volumes[i] * p[dim * i + a] / total;
+            }
+        }
+        double D = 0.0;
+        nrm.assign(m, 0.0);
+        for (size_t i = 0; i < n; ++i) {
+            for (int a = 0; a < dim; ++a) {
+                const size_t k = dim * i + a;
+                nrm[k] = p[k] - mean[size_t(a)];
+                D += _volumes[i] * nrm[k] * (c[k] - center[size_t(a)]);
+            }
+        }
+        if (not (D > 0.0)) {
+            return false;
+        }
+        for (double& x : nrm) {
+            x /= D;
+        }
+        return true;
+    };
+
+    // The projection Proj_C(z): G_alpha with sites q and targets z - q / alpha, warm-started from the
+    // generators p and shifted weights l of the last solve (the current diagram at first).
+    std::vector<double> p = generators, l = lambda;
+    std::vector<double> c(m);
+    auto fail = [&](const DualSolver::Result& r) {
+        res._solve = r;
+        res._status = DualSolver::GetStatusString(r._status);
+        res._error = r._error;
+        return res;
+    };
+    std::vector<double> cLast = q;
+    auto project = [&](const std::vector<double>& z, double& lam) {
+        std::vector<double> targets(m), u(m), w(n);
+        for (size_t k = 0; k < m; ++k) {
+            targets[k] = z[k] - q[k] / alpha;
+        }
+        {
+            // The generators alpha (z - c) of the solution, with c the last projection, at the
+            // prescribed volumes: the start of the G_alpha solve.
+            std::vector<double> guess(m), weights = l;
+            for (size_t k = 0; k < m; ++k) {
+                guess[k] = alpha * (z[k] - cLast[k]);
+            }
+            DualSolver::Result vr = VolumeSolver(_params._solver).Solve(_domain, guess, _volumes, weights);
+            if (not vr.HasConverged()) {
+                weights.clear();
+                vr = VolumeSolver(_params._solver).Solve(_domain, guess, _volumes, weights);
+            }
+            if (vr.HasConverged()) {
+                p = guess;
+                l = weights;
+            }
+        }
+        for (size_t i = 0; i < n; ++i) {
+            double x = l[i];
+            for (int a = 0; a < dim; ++a) {
+                const size_t k = dim * i + a;
+                u[k] = p[k] - q[k];
+                x -= u[k] * u[k] + 2.0 * u[k] * (q[k] - targets[k]);
+            }
+            w[i] = x;
+        }
+        DualSolver::Result r = SoftenedSolver(_params._solver).Solve(_domain, q, targets, _volumes, alpha, u, w);
+        if (not r.HasConverged()) {
+            // Start again from the volume solve at the sites.
+            u.clear();
+            w.clear();
+            r = MakeJointStart(_domain, q, targets, _volumes, 0.0, u, w);
+            if (r.HasConverged()) {
+                r = SoftenedSolver(_params._solver).Solve(_domain, q, targets, _volumes, alpha, u, w);
+            }
+        }
+        res._iterations += r._iterations;
+        if (not r.HasConverged()) {
+            return r;
+        }
+        lam = 0.0;
+        for (size_t i = 0; i < n; ++i) {
+            double x = w[i];
+            for (int a = 0; a < dim; ++a) {
+                const size_t k = dim * i + a;
+                c[k] = targets[k] - u[k] / alpha;
+                p[k] = q[k] + u[k];
+                x += u[k] * u[k] + 2.0 * u[k] * (q[k] - targets[k]);
+                lam += _volumes[i] * (z[k] - c[k]) * (c[k] - center[size_t(a)]);
+            }
+            l[i] = x;
+        }
+        cLast = c;
+        return r;
+    };
+
+    std::vector<double> predicted(m);
+    for (size_t k = 0; k < m; ++k) {
+        predicted[k] = (1.0 + kappa * dt * dt) * q[k] + dt * cur._velocities[k];
+    }
+    std::vector<double> normalNow;
+    if (not normal(generators, q, normalNow)) {
+        res._error = "The generators give no outward normal of C.";
+        return res;
+    }
+    double lam0 = 0.0, mu = 0.0;
+    DualSolver::Result r = project(predicted, lam0);
+    if (not r.HasConverged()) {
+        return fail(r);
+    }
+    int secant = 0;
+    if (_options._correction == Correction::Symmetric) {
+        // F(mu) = mu + lambda(qtilde + mu n^{k-1}) = 0: the projection of z(mu) = qtilde + mu n^{k-1}
+        // must have the multiplier -mu, so that q^{k+1} = z(mu) + mu n^{k+1} + t.
+        const std::vector<double>& before = cur._forces.size() == m ? cur._forces : normalNow;
+        bool haveBefore = false;
+        for (double x : before) {
+            haveBefore = haveBefore or x != 0.0;
+        }
+        const std::vector<double>& prev = haveBefore ? before : normalNow;
+        std::vector<double> z(m);
+        auto evaluate = [&](double x, double& F) {
+            for (size_t k = 0; k < m; ++k) {
+                z[k] = predicted[k] + x * prev[k];
+            }
+            double lam = 0.0;
+            const DualSolver::Result rr = project(z, lam);
+            F = x + lam;
+            return rr;
+        };
+        double x0 = 0.0, F0 = lam0, x1 = -0.5 * lam0, F1 = 0.0;
+        r = evaluate(x1, F1);
+        if (not r.HasConverged()) {
+            return fail(r);
+        }
+        const double tol = 1e-9 * std::max(std::abs(lam0), 1e-300);
+        for (secant = 1; secant < 30 and std::abs(F1) > tol; ++secant) {
+            if (F1 == F0) {
+                break;
+            }
+            const double x2 = x1 - F1 * (x1 - x0) / (F1 - F0);
+            x0 = x1;
+            F0 = F1;
+            x1 = x2;
+            r = evaluate(x1, F1);
+            if (not r.HasConverged()) {
+                return fail(r);
+            }
+        }
+        if (std::abs(F1) > tol) {
+            res._error = "The symmetric projection did not converge.";
+            res._status = "SymmetricProjection";
+            return res;
+        }
+        mu = x1;
+    }
+    res._solve = r;
+    res._status = DualSolver::GetStatusString(r._status);
+    if (_params._solver._log != nullptr) {
+        *_params._solver._log << "  projection: lambda " << lam0 << "  mu " << mu << "  secant " << secant << std::endl;
+    }
+
+    ParticleState next;
+    next._positions = c;
+    next._velocities.resize(m);
+    next._pressures = cur._pressures;
+    next._forces = normalNow;  // n^k, the n^{k-1} of the next symmetric step
+    for (size_t k = 0; k < m; ++k) {
+        next._velocities[k] = (c[k] - q[k]) / dt;
+    }
+    _SetDiagram(next, p, l);
     ShiftedDiagram diagram;
     if (not _BuildDiagram(next, diagram, res._error)) {
         return res;

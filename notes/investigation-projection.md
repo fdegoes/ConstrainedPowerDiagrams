@@ -1,0 +1,96 @@
+# Investigation: Sec. 5.2 with the correction as a projection onto C (softened primal, no gauges)
+
+Opened on 2026-11-25 (the user's proposal: replace G in 5.2 by a primal approach with G_alpha,
+which could replace the gauges). Code: src/core/constrainedIntegrator.cpp (_ProjectionStep),
+IntegratorOptions::_correction, runPP2D --correction shake|projection|symmetric [--projalpha A]
+[--reverse-at N].
+
+## The projection is one G_alpha solve
+
+By eq:regularized-projection, the maximizer of G_alpha with sites q and targets cbar has the
+centroids Proj_C(cbar + q / alpha) (Vbar-weighted), exactly, for any alpha. So Proj_C(z) is the
+maximizer with sites q^k and targets z - q^k / alpha; alpha and the sites only scale the
+generators, p = alpha (z - Proj_C(z)), and change the conditioning. We take alpha = 1 / (kappa dt^2),
+so that p ~ q (z - c ~ kappa dt^2 q). No gauge constraints, no cut-cell sides: the normal cone of C
+at the solution (generators, translations, arms) comes with the solution.
+
+The power-diagram centroids are the boundary of the convex set C, with outward normals the
+generators (translations: C lies in the affine subspace sum Vbar c = |Omega| o). A tangent step from
+a point of the boundary leaves C, and the dilation (1 + kappa dt^2) pushes outward, so the
+prediction is outside C and its projection is on the boundary.
+
+## The three corrections of qtilde = (1 + kappa dt^2) q^k + dt v^k (eq:flow-shake-step-pred)
+
+- **Shake** (5.2): qtilde - s p^k - t - arms on the boundary of C: the normal at q^k.
+  Variational, symplectic, reversible.
+- **Projection**: q^{k+1} = Proj_C(qtilde): the normal at q^{k+1}. Always exists and is unique
+  (C convex). Not symplectic, not reversible: an implicit treatment of the constraint force, which
+  damps.
+- **Symmetric**: q^{k+1} = qtilde + mu (n^{k-1} + n^{k+1}) + t on the boundary of C. In the two-step
+  form, q^{k+1} - 2 q^k + q^{k-1} = kappa dt^2 q^k + mu (n^{k-1} + n^{k+1}) + t, symmetric under
+  k - 1 <-> k + 1, hence time-reversible, and consistent with SHAKE (n^{k-1} + n^{k+1} = 2 n^k +
+  O(dt^2)). The normals need a fixed scale (the constraint has no closed form): we take the gradient
+  of the gauge function of C about its interior point o (every centroid at the domain centroid),
+  n_i = p^c_i / sum_j Vbar_j p^c_j . (c_j - o), p^c the generators minus their Vbar-weighted mean.
+  The multiplier of Proj_C(z) in these units is lambda(z) = sum_i Vbar_i (z_i - c_i) . (c_i - o), so
+  mu solves mu + lambda(qtilde + mu n^{k-1}) = 0: a secant search, one projection per evaluation
+  (about 4).
+  Hairer's symmetric projection of a one-step map (normals at q^k and q^{k+1}) is not reversible in
+  this two-step (position Verlet) form; in that form SHAKE is already the symmetric scheme, which is
+  why the normals are at k - 1 and k + 1.
+
+Warm start of each projection: the generators alpha (z - c_last), c_last the last projection, with
+the weights solved for the volumes (needed by the secant search, whose z changes the scale of the
+generators).
+
+## Results: four-vortex, n = 5000, dt = 0.01 (volume and shift tolerances 1e-8)
+
+**SHAKE** fails (Newton stall) at step 3-4 for kappa = 1 and at step 2 for kappa >= 100.
+
+**Projection**, kinetic energy K (0.0050 at t = 0) at t = 0.3, 30 steps:
+
+| kappa | 1 | 3 | 10 | 30 | 100 | 1000 | 1e4 |
+|---|---|---|---|---|---|---|---|
+| K(0.3) | fails step 4 | 0.00490 | 0.00470 | 0.00416 | 0.00273 | 0.00001 | 0.00000 |
+
+Robust, but the damping grows with kappa: projecting from a distance d onto a boundary of
+curvature A contracts the tangent motion by about 1 / (1 + d A), and the boundary of C is very
+curved along the soft generator modes (d ~ kappa dt^2 |q|). PP loses 0.2% of K by t = 1.
+
+**Symmetric**, T = 1 (100 steps), K and the total energy E = K + kappa Phi:
+
+| kappa | breaks at | K at t = 0.2 / 0.4 / 0.6 / 0.8 | E at t = 0 / 0.2 / 0.8 |
+|---|---|---|---|
+| PP | - | 0.00500 / 0.00500 / 0.00499 / 0.00499 | (K) |
+| 30 | t = 0.84 | 0.00498 / 0.00497 / 0.00495 / 0.00493 | 0.00597 / 0.00595 / 0.00596 |
+| 100 | t = 0.82 | 0.00494 / 0.00490 / 0.00485 / 0.00479 | 0.00823 / 0.00818 / 0.00818 |
+| 300 | t = 0.90 | 0.00481 / 0.00471 / 0.00458 / 0.00447 | 0.01470 / 0.01455 / 0.01456 |
+| 1000 | t = 0.94 | 0.00442 / 0.00414 / 0.00386 / 0.00371 | 0.03732 / 0.03687 / 0.03688 |
+| 1e4 | runs | 0.00187 / 0.00121 / 0.00083 / 0.00079 | 0.32821 / 0.32563 / 0.32599 |
+
+At kappa = 3 it keeps K at 0.00500 to t = 0.2 and stalls at t = 0.21; at kappa = 1 at step 3.
+The frames are exactly centroidal (gap 1e-11 to 1e-14, PP 1e-3) with exact volumes.
+
+**Time reversal** (runPP2D --reverse-at N: N steps, the velocity reversed, N steps back; volume
+tolerance 1e-10), largest distance to the start:
+
+| | kappa = 100, N = 10 | kappa = 1, N = 2 |
+|---|---|---|
+| symmetric | 5.1e-7 h | the extra step fails |
+| projection | 7.0e-2 h | 3.5e-4 h |
+| SHAKE | (fails) | the extra step fails |
+
+## Reading
+
+- The projection makes 5.2 robust (always solvable, no gauges, one sparse solve per Newton step),
+  at the cost of a damping that grows with kappa.
+- The symmetric projection keeps 5.2's reversibility and its (total) energy behaviour while being
+  far more robust than SHAKE (t ~ 0.8-0.9 instead of t ~ 0.03). Its kinetic energy still exchanges
+  with kappa Phi: the elastic trade-off of the potential, as in Sec. 5.3.
+- New properties with respect to PP: exactly centroidal frames, exact volumes, time-reversibility,
+  a conserved total energy. Missing: PP's robustness and its kinetic energy (PP 0.998 K0 at t = 1).
+
+## Open
+
+- The Newton stalls at t ~ 0.8-0.9 (kappa <= 1000): their cause (merging generators?) and whether
+  halving the step (--retry) passes them.
