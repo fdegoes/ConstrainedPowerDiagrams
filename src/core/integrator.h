@@ -157,6 +157,13 @@ struct IntegratorOptions
     // 1 / dt^2 for kappa = 0). It only scales the generators, alpha (z - Proj_C(z)), and the
     // conditioning of the solve, not the projection.
     double _projectionAlpha = 0.0;
+    // Constrained, Projection and Symmetric: fraction beta of a Lloyd step after each step (0: none).
+    // The generators p, defined up to a homothety, are first brought to the scale of the particles
+    // c by the Vbar-weighted least-squares fit p ~ a c + b, phat = (p - b) / a; then
+    // p <- phat + beta (c - phat), the weights realize the volumes again, the new particles are the
+    // new centroids, and the velocities are kept (as Power Particles keeps its velocities). Not
+    // variational: the step is no longer time-reversible.
+    double _projectionLloyd = 0.0;
 };
 
 // One time step of a particle fluid whose particles carry the prescribed

@@ -555,6 +555,56 @@ The projection makes the correction of \S\ref{sec:flow-constrained} always solva
 The symmetric step keeps the time-reversibility and the energy conservation of \S\ref{sec:flow-constrained} and runs about thirty times longer than SHAKE.
 Compared with Power Particles, it adds exactly centroidal frames, exact volumes, time-reversibility and a conserved total energy, but its kinetic energy exchanges with the potential, and it still stalls around $t \!\approx\! 0.8$--$0.9$.
 
+% TEMP (2026-11-25): the symmetric projection with a Lloyd step, notes/investigation-projection.md.
+\subsection{[TEMP] Symmetric Projection with a Lloyd Step}
+\label{sec:flow-projection-lloyd}
+
+The symmetric step of \S\ref{sec:flow-projection} stalls when the cells, deformed by the flow, degenerate.
+Power Particles avoids this degeneration with a partial Lloyd step, which we now add after each symmetric step.
+
+\paragraph{The Lloyd step}
+After the symmetric step \eqref{eq:flow-projection-symmetric}, the new particles $\smash{\qq^{k+1}}$ are the centroids of the power diagram with generators $\dual$ and prescribed volumes $\pvol$.
+These generators are only defined up to a homothety, and the symmetric step returns them at about half the scale of the particles, since its multiplier is half the one of the projection.
+We therefore first bring them to the frame of the particles, by the volume-weighted least-squares fit $\smash{\dual_i \approx a\,\qq^{k+1}_i + \mathbf{b}}$, and then move them towards the particles:
+\begin{equation}
+  \hat\dual_i = \frac{\dual_i - \mathbf{b}}{a} ,
+  \qquad
+  \dual_i \leftarrow \hat\dual_i + \beta\,\bigl(\qq^{k+1}_i - \hat\dual_i\bigr) ,
+  \label{eq:flow-projection-lloyd}
+\end{equation}
+where the weights of $\hat\dual$ that give the same diagram follow in closed form, $\smash{\hat\lambda_i = (1 - a)\norm{\hat\dual_i}^2 - 2\,\mathbf{b}\tr\hat\dual_i + \lambda_i/a}$, and serve as the starting point of the volume solve for the moved generators.
+The new particles are the centroids of the resulting power diagram, which is again realizable, and the velocities $\smash{\vel^{k+1} = (\qq^{k+1} - \qq^k)/\tstep}$ of the symmetric step are kept, as Power Particles keeps its velocities across its Lloyd step.
+For $\beta \!=\! 0$ this is the symmetric step; for $\beta \!>\! 0$ the scheme is no longer time-reversible.
+
+\paragraph{Root search}
+With the Lloyd step, the secant search for $\mu$ of \S\ref{sec:flow-projection} occasionally jumps far from the root, where the projection fails.
+Since $\smash{F(\mu) = \mu + \lambda(\mathbf{z}(\mu))}$ has $F(0) = \lambda_0 \!>\! 0$ and decreases with a slope of about 2 (both normals pull inward), we bracket the root in $[-\lambda_0, 0]$, starting from $-\lambda_0/2$, and refine it by regula falsi with the Illinois modification, which keeps every trial point inside the bracket; this takes about five projections per step.
+We stop at $\smash{|F| \leq 10^{-7} \lambda_0}$, which moves the particles by about $\smash{10^{-10}}$.
+We also start each step's first projection from the generators $\smash{\alpha(\pred^{k+1} - \qq^k - \tstep\,\vel^k)}$, so that the tangential motion $\tstep\,\vel^k$ does not enter the initial generators.
+
+\paragraph{Results}
+On the four-vortex flow ($n \!=\! 5000$, $\tstep \!=\! 0.01$), with the kinetic energy $K$, the velocity error against the steady field at the particles, the largest normalized second moment of the cells, the closest particles and the largest centroid gap:
+\begin{center}
+\small
+\begin{tabular}{lccccc}
+  $t = 0.3$ / $0.6$ / $1$ & $K$ & velocity error & $\max \operatorname{tr}\mathbf{S}_i/\pvol_i^2$ & closest pair & centroid gap \\
+  \hline
+  Power Particles & 0.00500 / 0.00499 / 0.00499 & 0.8 / 1.2 / 2.1\% & 0.186 / 0.203 / 0.209 & 0.82 / 0.72 / 0.70$h$ & 0.02 / 0.08 / 0.07$h$ \\
+  $\kappa \!=\! 10$, $\beta \!=\! \tfrac12$ & 0.00499 / 0.00498 / 0.00496 & 0.5 / 0.9 / 1.5\% & 0.186 / 0.203 / 0.208 & 0.82 / 0.72 / 0.71$h$ & 0 \\
+  $\kappa \!=\! 30$, $\beta \!=\! \tfrac12$ & 0.00497 / 0.00494 / 0.00490 & 0.5 / 1.3 / 2.4\% & 0.186 / 0.203 / 0.208 & 0.82 / 0.72 / 0.71$h$ & 0 \\
+  $\kappa \!=\! 100$, $\beta \!=\! \tfrac12$ & 0.00491 / 0.00483 / 0.00473 & 1.3 / 3.7 / 7.0\% & 0.186 / 0.205 / 0.212 & 0.82 / 0.72 / 0.70$h$ & 0 \\
+  $\kappa \!=\! 100$, $\beta \!=\! 0.1$ & 0.00492 / 0.00484 / --- & 1.3 / 3.8 / --- & 0.186 / 0.215 / --- & 0.81 / 0.70 / --- & 0 \\
+\end{tabular}
+\end{center}
+The largest volume error is $\smash{4 \!\times\! 10^{-12}}$ against $\smash{5 \!\times\! 10^{-3}}$ for Power Particles.
+With $\beta \!=\! \tfrac12$, the Lloyd step removes the stall of \S\ref{sec:flow-projection} at every $\kappa$ tested, while $\beta \!=\! 0.1$ only delays it ($t \!\approx\! 0.95$ for $\kappa \!=\! 100$).
+The kinetic energy still exchanges with the potential, increasingly with $\kappa$, so the smallest $\kappa$ is the most accurate; but $\kappa \!\leq\! 3$ stalls in the first steps, where the generators $\smash{\alpha(\mathbf{z} - \centroid)}$, with $\smash{\alpha = 1/(\kappa\tstep^2)}$, are far from the particles, and $\kappa \!=\! 30$ with $\beta \!=\! 1$ stalls at the second step.
+
+\paragraph{Assessment}
+At $\kappa \!=\! 10$ and $\beta \!=\! \tfrac12$, the scheme is qualitatively similar to Power Particles: the same regularity of the cells and spacing of the particles, and a lower velocity error (1.5\% against 2.1\% at $t \!=\! 1$), for a loss of 0.8\% of the kinetic energy against 0.2\%.
+In addition, every frame is exactly centroidal and has exact volumes, the particles follow a discrete Lagrangian between the Lloyd steps, and the correction needs no gauge constraints.
+It loses the time-reversibility of the symmetric step, and costs about five projections per step, each a Newton solve of $\jointdual_\alpha$, against a few volume solves for Power Particles.
+
 \subsection{Discussion}
 \label{sec:flow-discussion}
 

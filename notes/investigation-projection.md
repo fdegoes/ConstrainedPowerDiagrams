@@ -100,3 +100,29 @@ projection's diagram degenerates; kappa = 100 does not keep them regular. The ge
 symmetric step have half the particles' scale (rms spread 0.204 against 0.408: its multiplier is
 half the projection's); alpha = 2 / (kappa dt^2), which restores the scale, fails at the first
 step.
+
+## The symmetric step with a Lloyd step (--projlloyd beta)
+
+After each symmetric step: fit the generators to the particles by the homothety p ~ a c + b
+(Vbar-weighted least squares; a ~ 0.5), phat = (p - b) / a (with the weights of the same diagram in
+closed form, lhat = (1 - a) |phat|^2 - 2 b . phat + l / a), p <- phat + beta (c - phat), solve the
+weights for the volumes, take the new centroids as the particles, keep the velocities (as PP).
+Not reversible. Two robustness fixes were needed: the first guess of each step's projection uses
+c = q + dt v (so the tangential motion does not enter the generators alpha (z - c); with c = q, the
+guess was off by v / (kappa dt), 23 h at kappa = 30), and the root search for mu is bracketed in
+[-lambda0, 0] (regula falsi, Illinois), with |F| <= 1e-7 lambda0.
+
+n = 5000, dt = 0.01, analyze_frames.py (experiments/pp2d/projection/), t = 0.3 / 0.6 / 1:
+
+| | K | velocity error | max NSM | closest pair | centroid gap |
+|---|---|---|---|---|---|
+| PP | 0.00500 / 0.00499 / 0.00499 | 0.8 / 1.2 / 2.1% | 0.186 / 0.203 / 0.209 | 0.82 / 0.72 / 0.70 h | 0.02 / 0.08 / 0.07 h |
+| kappa 10, beta 1/2 | 0.00499 / 0.00498 / 0.00496 | 0.5 / 0.9 / 1.5% | 0.186 / 0.203 / 0.208 | 0.82 / 0.72 / 0.71 h | 0 |
+| kappa 30, beta 1/2 | 0.00497 / 0.00494 / 0.00490 | 0.5 / 1.3 / 2.4% | 0.186 / 0.203 / 0.208 | 0.82 / 0.72 / 0.71 h | 0 |
+| kappa 100, beta 1/2 | 0.00491 / 0.00483 / 0.00473 | 1.3 / 3.7 / 7.0% | 0.186 / 0.205 / 0.212 | 0.82 / 0.72 / 0.70 h | 0 |
+| kappa 100, beta 0.1 | 0.00492 / 0.00484 / fails 0.95 | 1.3 / 3.8% | 0.186 / 0.215 | 0.81 / 0.70 h | 0 |
+
+Largest volume error 4e-12 (PP 5e-3). kappa <= 3 stalls in the first steps (Newton of the
+projection, the generators alpha (z - c) far from the particles); kappa = 30 with beta = 1 stalls at
+the second step. At kappa = 10, beta = 1/2: PP's regularity and spacing, a lower velocity error,
+0.8% of K lost (PP 0.2%), exact centroidal frames and volumes; about five projections per step.

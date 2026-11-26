@@ -388,7 +388,13 @@ ConstrainedIntegrator::_ProjectionStep(
         res._error = r._error;
         return res;
     };
-    std::vector<double> cLast = q;
+    // The first guess of the projection: the particles advected along their velocities, so that
+    // z - cLast is close to the normal offset z - Proj_C(z) (the tangential motion dt v does not
+    // enter the generators).
+    std::vector<double> cLast(m);
+    for (size_t k = 0; k < m; ++k) {
+        cLast[k] = q[k] + dt * cur._velocities[k];
+    }
     auto project = [&](const std::vector<double>& z, double& lam) {
         std::vector<double> targets(m), u(m), w(n);
         for (size_t k = 0; k < m; ++k) {
@@ -484,23 +490,64 @@ ConstrainedIntegrator::_ProjectionStep(
             F = x + lam;
             return rr;
         };
-        double x0 = 0.0, F0 = lam0, x1 = -0.5 * lam0, F1 = 0.0;
+        // F(0) = lambda0 > 0 and F decreases with slope about 2 (both normals pull inward), so the
+        // root is near -lambda0 / 2: bracket it in [-lambda0, 0] and refine by regula falsi with the
+        // Illinois modification, which keeps every trial point, hence every projection, inside the
+        // bracket.
+        const double tol = 1e-7 * std::max(std::abs(lam0), 1e-300);  // mu to 1e-7: positions to ~1e-10
+        double hi = 0.0, Fhi = lam0, lo = 0.0, Flo = 0.0, x1 = -0.5 * lam0, F1 = 0.0;
         r = evaluate(x1, F1);
         if (not r.HasConverged()) {
             return fail(r);
         }
-        const double tol = 1e-9 * std::max(std::abs(lam0), 1e-300);
-        for (secant = 1; secant < 30 and std::abs(F1) > tol; ++secant) {
-            if (F1 == F0) {
-                break;
+        secant = 1;
+        if (F1 > 0.0) {
+            hi = x1;
+            Fhi = F1;
+            for (double f : {0.75, 0.9}) {
+                lo = -f * lam0;
+                ++secant;
+                r = evaluate(lo, Flo);
+                if (not r.HasConverged()) {
+                    return fail(r);
+                }
+                if (Flo <= 0.0) {
+                    break;
+                }
             }
-            const double x2 = x1 - F1 * (x1 - x0) / (F1 - F0);
-            x0 = x1;
-            F0 = F1;
-            x1 = x2;
+            if (Flo > 0.0) {
+                res._error = "The symmetric projection has no root in its bracket.";
+                res._status = "SymmetricProjection";
+                return res;
+            }
+            x1 = lo;
+            F1 = Flo;
+        } else {
+            lo = x1;
+            Flo = F1;
+        }
+        int side = 0;
+        while (std::abs(F1) > tol and secant < 40) {
+            x1 = (lo * Fhi - hi * Flo) / (Fhi - Flo);
+            ++secant;
             r = evaluate(x1, F1);
             if (not r.HasConverged()) {
                 return fail(r);
+            }
+            if (F1 > 0.0) {
+                hi = x1;
+                Fhi = F1;
+                if (side == 1) {
+                    Flo *= 0.5;
+                }
+                side = 1;
+            } else {
+                lo = x1;
+                Flo = F1;
+                if (side == -1) {
+                    Fhi *= 0.5;
+                }
+                side = -1;
             }
         }
         if (std::abs(F1) > tol) {
@@ -523,6 +570,69 @@ ConstrainedIntegrator::_ProjectionStep(
     next._forces = normalNow;  // n^k, the n^{k-1} of the next symmetric step
     for (size_t k = 0; k < m; ++k) {
         next._velocities[k] = (c[k] - q[k]) / dt;
+    }
+    const double beta = _options._projectionLloyd;
+    if (beta > 0.0) {
+        // The homothety p ~ a c + b of the generators to the particles (Vbar-weighted least squares).
+        std::vector<double> cm(size_t(dim), 0.0), pm(size_t(dim), 0.0);
+        for (size_t i = 0; i < n; ++i) {
+            for (int a = 0; a < dim; ++a) {
+                cm[size_t(a)] += _volumes[i] * c[dim * i + a] / total;
+                pm[size_t(a)] += _volumes[i] * p[dim * i + a] / total;
+            }
+        }
+        double num = 0.0, den = 0.0;
+        for (size_t i = 0; i < n; ++i) {
+            for (int a = 0; a < dim; ++a) {
+                const size_t k = dim * i + a;
+                num += _volumes[i] * (c[k] - cm[size_t(a)]) * (p[k] - pm[size_t(a)]);
+                den += _volumes[i] * (c[k] - cm[size_t(a)]) * (c[k] - cm[size_t(a)]);
+            }
+        }
+        const double scale = num / den;
+        if (not (scale > 0.0)) {
+            res._error = "The generators are not a positive homothety of the particles.";
+            return res;
+        }
+        // phat = (p - b) / a with b = pm - a cm, and the weights of the same diagram for phat:
+        // lhat_i = (1 - a) |phat_i|^2 - 2 b . phat_i + l_i / a. Then the Lloyd step.
+        std::vector<double> moved(m), weights(n);
+        for (size_t i = 0; i < n; ++i) {
+            double sq = 0.0, bp = 0.0;
+            for (int a = 0; a < dim; ++a) {
+                const size_t k = dim * i + a;
+                const double b = pm[size_t(a)] - scale * cm[size_t(a)];
+                const double ph = (p[k] - b) / scale;
+                sq += ph * ph;
+                bp += b * ph;
+                moved[k] = ph + beta * (c[k] - ph);
+            }
+            weights[i] = (1.0 - scale) * sq - 2.0 * bp + l[i] / scale;
+        }
+        DualSolver::Result vr = VolumeSolver(_params._solver).Solve(_domain, moved, _volumes, weights);
+        if (not vr.HasConverged()) {
+            weights.clear();
+            vr = VolumeSolver(_params._solver).Solve(_domain, moved, _volumes, weights);
+        }
+        if (not vr.HasConverged()) {
+            return fail(vr);
+        }
+        const std::vector<double>& moment = vr._diagram.GetCells()._centroids;
+        double shift = 0.0;
+        for (size_t i = 0; i < n; ++i) {
+            double d2 = 0.0;
+            for (int a = 0; a < dim; ++a) {
+                const size_t k = dim * i + a;
+                d2 += (moment[k] - c[k]) * (moment[k] - c[k]);
+            }
+            shift = std::max(shift, std::sqrt(d2));
+        }
+        if (_params._solver._log != nullptr) {
+            *_params._solver._log << "  lloyd: scale " << scale << "  max particle move " << shift << std::endl;
+        }
+        next._positions = moment;
+        p = moved;
+        l = weights;
     }
     _SetDiagram(next, p, l);
     ShiftedDiagram diagram;
