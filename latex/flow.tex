@@ -531,6 +531,15 @@ The projection runs for every $\kappa \!\geq\! 3$, but damps the kinetic energy 
 Projecting from a distance $\delta$ onto a boundary of curvature $A$ contracts the tangential motion by about $1/(1 + \delta A)$, and the boundary of $\achievable$ is strongly curved along the soft motions of the generators, while $\delta \sim \kappa \tstep^2 \norm{\qq}$.
 For comparison, Power Particles loses 0.2\% of its kinetic energy by $t \!=\! 1$.
 
+\paragraph{The simple prediction}
+In SHAKE, the dilation $\smash{\kappa\tstep^2 \qq^k}$ of the prediction can equally be moved into the correction, since it differs from the force $\smash{\kappa\tstep^2(\qq^k - \dual^k)}$ of the potential by a normal at $\smash{\qq^k}$, which the gauge absorbs exactly (the particles agree to $\smash{6 \!\times\! 10^{-13} h}$).
+For the projections, which apply their normals at other steps, the two forms differ, and the dilation pushes the prediction outside $\achievable$ by about $\smash{\kappa\tstep^2\norm{\qq}}$, which is what the projection then contracts.
+The consistent alternative is the simple prediction $\smash{\qq^k + \tstep\,\vel^k}$ plus the tangential part of the force, $\smash{\kappa\tstep^2(\qq^k - \hat\dual^k)}$ without its components along the normal $\smash{\hat\dual^k}$ and the translations, with $\smash{\hat\dual^k}$ the generators in the frame of the particles (the full force would pull the prediction inside $\achievable$, since its normal component is $\smash{-\kappa\tstep^2\norm{\qq^k - \hat\dual^k}^2}$ per unit normal).
+The prediction then leaves $\achievable$ only by the curvature of the tangent step: the multiplier of the first projection is $\smash{2.6 \!\times\! 10^{-7}}$, against $\smash{5 \!\times\! 10^{-4}}$ with the dilation at $\kappa \!=\! 30$.
+However, the projection of a point at a distance $\delta$ from $\achievable$ needs $\alpha \!\sim\! 1/\delta$ to keep its generators $\smash{\alpha(\mathbf{z} - \centroid)}$ at the scale of the particles, so the regularization $1/\alpha$ of the Hessian of $\jointdual_\alpha$ along the soft motions vanishes with $\delta$, and the maximization becomes as ill-conditioned as that of $\jointdual$.
+With the simple prediction, the Newton solves stall at the second or third step for every $\kappa \in [0.3, 100]$, for the projection and the symmetric step, with or without the Lloyd step, and for every $\alpha$ within three orders of magnitude of $\smash{S_2/\lambda}$.
+The dilation is thus what makes the projection well conditioned, at the price of the damping above.
+
 The symmetric step conserves the total energy $\smash{E = K + \kappa \cpot}$ after an initial drop of about 1\%, while the kinetic energy exchanges with the potential, as in \S\ref{sec:flow-implicit}:
 \begin{center}
 \small

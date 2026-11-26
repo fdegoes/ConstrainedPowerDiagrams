@@ -337,8 +337,10 @@ ConstrainedIntegrator::_ProjectionStep(
     const size_t m = q.size();
     const size_t n = _volumes.size();
     const double kappa = _options._stiffness;
-    const double alpha = _options._projectionAlpha > 0.0 ? _options._projectionAlpha
-                                                          : 1.0 / ((kappa > 0.0 ? kappa : 1.0) * dt * dt);
+    using Force = IntegratorOptions::ProjectionForce;
+    const bool quantization = _options._projectionForce == Force::Quantization;
+    double alpha = _options._projectionAlpha > 0.0 ? _options._projectionAlpha
+                                                   : 1.0 / ((kappa > 0.0 ? kappa : 1.0) * dt * dt);
     // The interior point o of C: every centroid at the domain centroid.
     std::vector<double> center(size_t(dim), 0.0);
     double total = 0.0;
@@ -351,6 +353,54 @@ ConstrainedIntegrator::_ProjectionStep(
     for (double& x : center) {
         x /= total;
     }
+    // S2 = sum_i Vbar_i |q_i - o|^2: the generators alpha (z - c) = alpha lambda n have the spread of
+    // the particles for alpha = S2 / lambda (n ~ (c - o) / S2 for a nearly centroidal diagram).
+    double S2 = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        for (int a = 0; a < dim; ++a) {
+            const double d = q[dim * i + a] - center[size_t(a)];
+            S2 += _volumes[i] * d * d;
+        }
+    }
+    const bool adaptiveAlpha = quantization and not (_options._projectionAlpha > 0.0);
+    if (adaptiveAlpha and _lastLambda > 0.0) {
+        alpha = S2 / _lastLambda;
+    }
+    // The generators p brought to the frame of the particles c by the Vbar-weighted least-squares
+    // homothety p ~ a c + b: phat = (p - b) / a. False if a <= 0.
+    auto toParticleFrame = [&](const std::vector<double>& gen, const std::vector<double>& c0, std::vector<double>& phat,
+                               double& scale, std::vector<double>& shift) {
+        std::vector<double> cm(size_t(dim), 0.0), pm(size_t(dim), 0.0);
+        for (size_t i = 0; i < n; ++i) {
+            for (int a = 0; a < dim; ++a) {
+                cm[size_t(a)] += _volumes[i] * c0[dim * i + a] / total;
+                pm[size_t(a)] += _volumes[i] * gen[dim * i + a] / total;
+            }
+        }
+        double num = 0.0, den = 0.0;
+        for (size_t i = 0; i < n; ++i) {
+            for (int a = 0; a < dim; ++a) {
+                const size_t k = dim * i + a;
+                num += _volumes[i] * (c0[k] - cm[size_t(a)]) * (gen[k] - pm[size_t(a)]);
+                den += _volumes[i] * (c0[k] - cm[size_t(a)]) * (c0[k] - cm[size_t(a)]);
+            }
+        }
+        scale = num / den;
+        if (not (scale > 0.0)) {
+            return false;
+        }
+        shift.resize(size_t(dim));
+        for (int a = 0; a < dim; ++a) {
+            shift[size_t(a)] = pm[size_t(a)] - scale * cm[size_t(a)];
+        }
+        phat.resize(m);
+        for (size_t i = 0; i < n; ++i) {
+            for (int a = 0; a < dim; ++a) {
+                phat[dim * i + a] = (gen[dim * i + a] - shift[size_t(a)]) / scale;
+            }
+        }
+        return true;
+    };
     // Normal of C at the centroids c of the diagram of generators p, scaled as the gradient of the
     // gauge function of C about o.
     auto normal = [&](const std::vector<double>& p, const std::vector<double>& c, std::vector<double>& nrm) {
@@ -395,6 +445,7 @@ ConstrainedIntegrator::_ProjectionStep(
     for (size_t k = 0; k < m; ++k) {
         cLast[k] = q[k] + dt * cur._velocities[k];
     }
+    const std::vector<double> cAdvected = cLast;
     auto project = [&](const std::vector<double>& z, double& lam) {
         std::vector<double> targets(m), u(m), w(n);
         for (size_t k = 0; k < m; ++k) {
@@ -456,9 +507,68 @@ ConstrainedIntegrator::_ProjectionStep(
         return r;
     };
 
+    // The prediction: with the dilation force kappa q (eq:flow-shake-step-pred; its normal part
+    // -kappa p^k is absorbed by the correction), or with the quantization force kappa (q - phat),
+    // phat the generators in the frame of the particles, which pushes the prediction outside C by
+    // kappa dt^2 times the generator offset only.
     std::vector<double> predicted(m);
+    std::vector<double> phat;
+    if (quantization) {
+        double scale = 0.0;
+        std::vector<double> shift;
+        if (not toParticleFrame(generators, q, phat, scale, shift)) {
+            res._error = "The generators are not a positive homothety of the particles.";
+            return res;
+        }
+        // f = q - phat without its Vbar-weighted components along the normal at q^k (the centred
+        // generators) and the translations, which SHAKE absorbs into its gauge: with them, the
+        // normal part -|q - phat|^2 / |phat| of the force pulls the prediction inside C.
+        const int nb = 1 + dim;
+        std::vector<std::vector<double>> basis(size_t(nb), std::vector<double>(m, 0.0));
+        std::vector<double> pmean(size_t(dim), 0.0);
+        for (size_t i = 0; i < n; ++i) {
+            for (int a = 0; a < dim; ++a) {
+                pmean[size_t(a)] += _volumes[i] * phat[dim * i + a] / total;
+            }
+        }
+        for (size_t i = 0; i < n; ++i) {
+            for (int a = 0; a < dim; ++a) {
+                basis[0][dim * i + a] = phat[dim * i + a] - pmean[size_t(a)];
+                basis[size_t(1 + a)][dim * i + a] = 1.0;
+            }
+        }
+        Eigen::MatrixXd Gm = Eigen::MatrixXd::Zero(nb, nb);
+        Eigen::VectorXd rhs = Eigen::VectorXd::Zero(nb);
+        for (size_t k = 0; k < m; ++k) {
+            const double V = _volumes[k / size_t(dim)];
+            for (int a = 0; a < nb; ++a) {
+                rhs[a] += V * basis[size_t(a)][k] * (q[k] - phat[k]);
+                for (int b = 0; b < nb; ++b) {
+                    Gm(a, b) += V * basis[size_t(a)][k] * basis[size_t(b)][k];
+                }
+            }
+        }
+        const Eigen::VectorXd coef = Gm.ldlt().solve(rhs);
+        for (size_t k = 0; k < m; ++k) {
+            double f = q[k] - phat[k];
+            for (int a = 0; a < nb; ++a) {
+                f -= coef[a] * basis[size_t(a)][k];
+            }
+            phat[k] = q[k] - f;  // so that q - phat is the tangential force
+        }
+    }
+    double push = 0.0, offset = 0.0;
     for (size_t k = 0; k < m; ++k) {
-        predicted[k] = (1.0 + kappa * dt * dt) * q[k] + dt * cur._velocities[k];
+        predicted[k] = q[k] + dt * cur._velocities[k] + kappa * dt * dt * (quantization ? q[k] - phat[k] : q[k]);
+        const size_t i = k / size_t(dim);
+        push += _volumes[i] * kappa * dt * dt * (quantization ? q[k] - phat[k] : q[k]) * (q[k] - center[k % size_t(dim)]);
+        if (quantization) {
+            offset = std::max(offset, std::abs(q[k] - phat[k]));
+        }
+    }
+    if (_params._solver._log != nullptr) {
+        *_params._solver._log << "  force push " << push << "  max generator offset " << offset << "  last lambda "
+                              << _lastLambda << "  alpha " << alpha << std::endl;
     }
     std::vector<double> normalNow;
     if (not normal(generators, q, normalNow)) {
@@ -467,8 +577,33 @@ ConstrainedIntegrator::_ProjectionStep(
     }
     double lam0 = 0.0, mu = 0.0;
     DualSolver::Result r = project(predicted, lam0);
+    // Without a previous multiplier (the first step), the scale of the generators alpha (z - c) is
+    // unknown, and too small an alpha collapses them: increase alpha until the solve converges.
+    // With a previous multiplier, the new one can still differ by orders of magnitude (the
+    // quantization force acts along the soft generator modes, along which the boundary of C is
+    // strongly curved): try smaller and larger alpha.
+    const double alpha0 = alpha;
+    const double factors[] = {0.1, 0.01, 0.001, 10.0, 100.0};
+    for (int tries = 0; adaptiveAlpha and not r.HasConverged() and tries < 5; ++tries) {
+        alpha = (_lastLambda > 0.0 ? alpha0 * factors[tries] : alpha * 10.0);
+        cLast = cAdvected;
+        r = project(predicted, lam0);
+    }
     if (not r.HasConverged()) {
         return fail(r);
+    }
+    if (adaptiveAlpha and lam0 > 0.0 and (alpha * lam0 / S2 < 0.2 or alpha * lam0 / S2 > 5.0)) {
+        // The generators are far from the scale of the particles: solve again with alpha = S2 / lambda
+        // (the same projection, better conditioned).
+        alpha = S2 / lam0;
+        r = project(predicted, lam0);
+        if (not r.HasConverged()) {
+            return fail(r);
+        }
+    }
+    if (not (lam0 > 0.0)) {
+        res._error = "The prediction is not outside C.";
+        return res;
     }
     int secant = 0;
     if (_options._correction == Correction::Symmetric) {
@@ -559,8 +694,10 @@ ConstrainedIntegrator::_ProjectionStep(
     }
     res._solve = r;
     res._status = DualSolver::GetStatusString(r._status);
+    _lastLambda = _options._correction == Correction::Symmetric ? -mu : lam0;
     if (_params._solver._log != nullptr) {
-        *_params._solver._log << "  projection: lambda " << lam0 << "  mu " << mu << "  secant " << secant << std::endl;
+        *_params._solver._log << "  projection: lambda " << lam0 << "  mu " << mu << "  secant " << secant << "  alpha "
+                              << alpha << std::endl;
     }
 
     ParticleState next;

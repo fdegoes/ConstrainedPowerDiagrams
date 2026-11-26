@@ -283,7 +283,7 @@ _Usage()
     std::cerr << "usage: runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir> "
                  "[--integrator powerparticles|constrained|softened|gm] [--frames N] [--every K] "
                  "[--alpha A] [--stiffness k] [--maxiter N] [--volumetol T] [--lloydtol T] [--lloyditers N] "
-                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--sites particles|prediction] [--form prediction] [--correction shake|projection|symmetric] [--projalpha A] [--projlloyd B] [--reverse-at N] [--threads N] [--retry N] [--centroidal-frames] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
+                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--sites particles|prediction] [--form prediction] [--correction shake|projection|symmetric] [--projalpha A] [--projlloyd B] [--projforce dilation|quantization] [--reverse-at N] [--threads N] [--retry N] [--centroidal-frames] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
               << std::endl;
     return 2;
 }
@@ -397,6 +397,15 @@ main(int argc, char** argv)
             }
         } else if (a == "--reverse-at") {
             reverseAt = std::stoi(v);  // reverse the motion after this frame (one step per frame), report the return error
+        } else if (a == "--projforce") {
+            // Constrained projections: the force of the prediction, "dilation" (kappa q) or "quantization" (kappa (q - phat)).
+            if (v == "dilation") {
+                options._projectionForce = PP::IntegratorOptions::ProjectionForce::Dilation;
+            } else if (v == "quantization") {
+                options._projectionForce = PP::IntegratorOptions::ProjectionForce::Quantization;
+            } else {
+                return _Usage();
+            }
         } else if (a == "--projlloyd") {
             options._projectionLloyd = std::stod(v);  // constrained projections: fraction of a Lloyd step after each step
         } else if (a == "--projalpha") {

@@ -63,6 +63,9 @@ private:
         const std::vector<double>& lambda,
         double dt,
         StepResult res) const;
+    // The multiplier of the last projection (IntegratorOptions::ProjectionForce::Quantization): the
+    // next alpha, S2 / lambda, keeps the generators at the scale of the particles.
+    mutable double _lastLambda = 0.0;
 };
 
 } // namespace PP

@@ -132,3 +132,22 @@ Longer run, kappa 10, beta 1/2 (t = 1.5 / 2 / 2.7): K 0.00494 / 0.00492 / 0.0049
 0.208 (PP 0.216 / 0.207 / 0.215), closest pair 0.76 / 0.72 / 0.76 h. Stops at t ~ 2.8: a projection's
 Newton solve does not converge (the cells are regular, so not the degeneration of the stall without
 the Lloyd step). Open: the robustness of that solve (--retry, a fallback start).
+
+## The simple prediction q^k + dt v^k (--projforce quantization), 2026-11-25
+
+The dilation kappa dt^2 q^k differs from the potential's force kappa dt^2 (q^k - p^k) by a normal at
+q^k: equivalent for SHAKE (6e-13 h), not for the projections. Tested: q^k + dt v^k plus the
+tangential part of kappa dt^2 (q^k - phat^k) (phat the generators in the particles' frame by the
+homothety fit; the components along phat and the translations removed: the full force has the
+normal component -kappa dt^2 |q - phat|^2 per unit normal and pulls the prediction inside C, which
+made step 2 fail with push ~ 0). alpha adapted as S2 / lambda (S2 = sum Vbar |q - o|^2), with retries
+x10 at the first step and x{0.1, 0.01, 0.001, 10, 100} later.
+- Step 1 (centroidal start, zero force): lambda = 2.6e-7 (dilation at kappa 30: 5e-4), alpha 6.5e5
+  after retries; generator offset after it 0.86 h.
+- Step 2 or 3: the Newton solve stalls for every kappa in {0.3, 1, 100}, projection and symmetric,
+  with and without Lloyd, for every alpha tried. The force is negligible at kappa = 0.3 (4e-7), so
+  it is not the explicit stiffness kappa A dt^2.
+- Reading: a target at distance delta from C needs alpha ~ 1 / delta (generators alpha (z - c) at
+  the particles' scale), so the regularization 1 / alpha of the Hessian along the soft modes is
+  ~ delta: the solve is as ill-conditioned as G. The dilation (delta ~ kappa dt^2 |q|) is what makes
+  it well conditioned, and also what the projection contracts (the damping).

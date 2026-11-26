@@ -164,6 +164,21 @@ struct IntegratorOptions
     // new centroids, and the velocities are kept (as Power Particles keeps its velocities). Not
     // variational: the step is no longer time-reversible.
     double _projectionLloyd = 0.0;
+    // Constrained, Projection and Symmetric: the force of the prediction. Dilation: kappa q^k
+    // (eq:flow-shake-step-pred), whose difference with the force kappa (q - p) of the potential is a
+    // normal at q^k, which SHAKE absorbs exactly but the projections, whose normals are at other
+    // steps, do not; it pushes the prediction outside C by about kappa dt^2 |q|. Quantization:
+    // kappa (q^k - phat^k), phat the generators in the frame of the particles (the homothety fit of
+    // _projectionLloyd), without its components along the normal at q^k and the translations (which
+    // SHAKE absorbs; the normal part would pull the prediction inside C): the prediction then leaves
+    // C only by the curvature of the tangent step. alpha is adapted to keep the generators at the
+    // scale of the particles (unless _projectionAlpha > 0).
+    enum class ProjectionForce
+    {
+        Dilation,
+        Quantization
+    };
+    ProjectionForce _projectionForce = ProjectionForce::Dilation;
 };
 
 // One time step of a particle fluid whose particles carry the prescribed
