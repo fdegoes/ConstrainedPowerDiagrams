@@ -170,6 +170,23 @@ solver.
 $PY benchmarks/bourne/run_approximate.py --case ebsd
 ```
 
+### EBSD statistics: run_ebsd.py
+
+`run_ebsd.py` runs every method on `ebsd` with per-iterate histories, the
+convergence and timing statistics of each run (10 repeats of ours), and the
+fit errors in grain sizes: ours, FW and the subgradient at α = 0.99 × bound,
+0.99 × estimate, 10 × estimate and their α = 9 (t = 10), and the 2025
+least-squares SLSQP. `--own-rules` stops their methods on their own rules;
+without it, they run to the common rule or the time cap. The Linux runs are
+in `benchmarks/LINUX_EBSD_PROMPT.md`.
+
+```sh
+$PY benchmarks/bourne/run_ebsd.py --list --own-rules
+$PY benchmarks/bourne/run_ebsd.py --quick --own-rules      # smoke test, /tmp/ebsd-quick
+$PY benchmarks/bourne/run_ebsd.py --own-rules              # results/ebsd-own
+$PY benchmarks/bourne/run_ebsd.py --max-seconds 600        # results/ebsd
+```
+
 ### All cases
 
 ```sh
