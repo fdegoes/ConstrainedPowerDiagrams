@@ -121,6 +121,17 @@ PowerParticlesIntegrator::ComputeDivergence(
         divergence[F._i] += t;
         divergence[F._j] -= t;
     }
+    // Free surface: the ball of radius R_i about q_i moves with the site, so its
+    // arcs add dV_i/dq_i . v_i = |S_i| / R_i (b_S - q_i) . v_i.
+    for (size_t k = 0; k < diagram.GetNumSurfaces(); ++k) {
+        const PowerCells::Surface& S = diagram.GetSurface(k);
+        const double R = diagram.GetSurfaceRadius(k);
+        if (not (R > 0.0)) {
+            continue;
+        }
+        const double* qi = &q[size_t(dim) * S._i];
+        divergence[S._i] -= S._area / R * _Dot(qi, S._centroid.data(), &velocities[size_t(dim) * S._i], dim);
+    }
 }
 
 void
@@ -144,6 +155,19 @@ PowerParticlesIntegrator::ComputeGradient(
         for (int c = 0; c < dim; ++c) {
             gradient[size_t(dim) * F._i + c] += star * (q[size_t(dim) * F._i + c] - b[c]) * dp;
             gradient[size_t(dim) * F._j + c] += star * (q[size_t(dim) * F._j + c] - b[c]) * (-dp);
+        }
+    }
+    // Free surface: the adjoint of the arc terms of ComputeDivergence(), with the
+    // air pressure 0.
+    for (size_t k = 0; k < diagram.GetNumSurfaces(); ++k) {
+        const PowerCells::Surface& S = diagram.GetSurface(k);
+        const double R = diagram.GetSurfaceRadius(k);
+        if (not (R > 0.0)) {
+            continue;
+        }
+        for (int c = 0; c < dim; ++c) {
+            gradient[size_t(dim) * S._i + c] +=
+                S._area / R * (q[size_t(dim) * S._i + c] - S._centroid[c]) * pressures[S._i];
         }
     }
 }
@@ -188,6 +212,15 @@ PowerParticlesIntegrator::_ApplyPressure(const ShiftedDiagram& diagram, Particle
         diag[F._i] += val;
         diag[F._j] += val;
         L.emplace_back(std::max(F._i, F._j), std::min(F._i, F._j), -val);
+    }
+    // Free surface: Dirichlet p = 0 on the arcs, as the fluid-air facets of the
+    // 2015 code, with the air as the mirror site at 2 R_i and density 0.
+    for (size_t k = 0; k < diagram.GetNumSurfaces(); ++k) {
+        const PowerCells::Surface& S = diagram.GetSurface(k);
+        const double R = diagram.GetSurfaceRadius(k);
+        if (R > 0.0) {
+            diag[S._i] += dt * S._area / (R * rho[S._i]);
+        }
     }
     Eigen::VectorXd b(n);
     for (int i = 0; i < n; ++i) {
@@ -253,7 +286,21 @@ PowerParticlesIntegrator::_SolveWeights(ParticleState& state, ShiftedDiagram& di
     const double eps = _GetRegularization();
     const std::vector<double>& q = state._positions;
     std::vector<double>& w = state._weights;
-    w.assign(size_t(n), 0.0);
+    // The 2015 code restarts from zero weights (the Voronoi diagram). With a free surface, zero
+    // weights are empty balls: the solve is warm-started from the weights of the step, and
+    // restarted from the isolated ball of each volume, w_i = R_i^2, if they leave an empty cell.
+    auto isolated = [&]() { w = GetDefaultWeights(_domain, _volumes); };
+    if (not _domain.HasFreeSurface()) {
+        w.assign(size_t(n), 0.0);
+    } else if (w.size() != size_t(n)) {
+        isolated();
+    }
+    if (not _Build(q, w, diagram, res._error)) {
+        return false;
+    }
+    if (_domain.HasFreeSurface() and diagram.GetNumEmptyCells() > 0) {
+        isolated();
+    }
     if (not _Build(q, w, diagram, res._error)) {
         return false;
     }
@@ -289,6 +336,12 @@ PowerParticlesIntegrator::_SolveWeights(ParticleState& state, ShiftedDiagram& di
             diag[F._i] += val;
             diag[F._j] += val;
             H.emplace_back(std::max(F._i, F._j), std::min(F._i, F._j), -val);
+        }
+        for (size_t k = 0; k < diagram.GetNumSurfaces(); ++k) {
+            const double R = diagram.GetSurfaceRadius(k);
+            if (R > 0.0) {
+                diag[diagram.GetSurface(k)._i] += 0.5 * diagram.GetSurface(k)._area / R;  // free surface
+            }
         }
         for (int i = 0; i < n; ++i) {
             H.emplace_back(i, i, diag[i]);

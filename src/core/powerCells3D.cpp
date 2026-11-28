@@ -389,12 +389,103 @@ private:
     BoxGrid<3>                         _grid;
 };
 
+// Free surface: the ball of radius R about the generator is approximated by
+// the intersection of the half-spaces n_k . (x - p) <= rho R over the 162
+// vertex directions n_k of an icosahedron subdivided twice, with rho such
+// that this polyhedron has the volume of the ball. Its faces are labeled
+// _sphereLabel (the free surface) and identified by _spherePlane - k.
+constexpr int _sphereLabel = -(1 << 28);
+constexpr int _spherePlane = -(1 << 29);
+
+struct _SphereDirections
+{
+    std::vector<std::array<double, 3>> _n;
+    double                             _rho = 1.0;
+};
+
+const _SphereDirections&
+_GetSphereDirections()
+{
+    static const _SphereDirections dirs = [] {
+        _SphereDirections D;
+        // Icosahedron, then two midpoint subdivisions on the unit sphere.
+        const double t = 0.5 * (1.0 + std::sqrt(5.0));
+        std::vector<std::array<double, 3>> v = {{-1, t, 0}, {1, t, 0}, {-1, -t, 0}, {1, -t, 0}, {0, -1, t}, {0, 1, t},
+                                                {0, -1, -t}, {0, 1, -t}, {t, 0, -1}, {t, 0, 1}, {-t, 0, -1}, {-t, 0, 1}};
+        std::vector<std::array<int, 3>> f = {{0, 11, 5}, {0, 5, 1}, {0, 1, 7}, {0, 7, 10}, {0, 10, 11}, {1, 5, 9}, {5, 11, 4},
+                                             {11, 10, 2}, {10, 7, 6}, {7, 1, 8}, {3, 9, 4}, {3, 4, 2}, {3, 2, 6}, {3, 6, 8},
+                                             {3, 8, 9}, {4, 9, 5}, {2, 4, 11}, {6, 2, 10}, {8, 6, 7}, {9, 8, 1}};
+        auto normalize = [](std::array<double, 3>& x) {
+            const double l = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+            for (double& c : x) {
+                c /= l;
+            }
+        };
+        for (auto& x : v) {
+            normalize(x);
+        }
+        for (int level = 0; level < 2; ++level) {
+            std::map<std::pair<int, int>, int> mid;
+            auto midpoint = [&](int a, int b) {
+                const std::pair<int, int> key(std::min(a, b), std::max(a, b));
+                auto it = mid.find(key);
+                if (it != mid.end()) {
+                    return it->second;
+                }
+                std::array<double, 3> x = {v[size_t(a)][0] + v[size_t(b)][0], v[size_t(a)][1] + v[size_t(b)][1],
+                                           v[size_t(a)][2] + v[size_t(b)][2]};
+                normalize(x);
+                v.push_back(x);
+                return mid[key] = int(v.size()) - 1;
+            };
+            std::vector<std::array<int, 3>> g;
+            for (const auto& T : f) {
+                const int a = midpoint(T[0], T[1]), b = midpoint(T[1], T[2]), c = midpoint(T[2], T[0]);
+                g.push_back({T[0], a, c});
+                g.push_back({T[1], b, a});
+                g.push_back({T[2], c, b});
+                g.push_back({a, b, c});
+            }
+            f = g;
+        }
+        D._n = v;
+        // Volume of {n_k . x <= 1}, by clipping a box and fanning tets from the origin.
+        _Polyhedron P;
+        const double lo[3] = {-2, -2, -2}, hi[3] = {2, 2, 2};
+        P.MakeBox(lo, hi);
+        for (size_t k = 0; k < v.size(); ++k) {
+            _Plane H;
+            for (int c = 0; c < 3; ++c) {
+                H._n[c] = -v[k][c];
+                H._o[c] = 0.0;
+            }
+            H._c = 1.0;
+            H._sign = 1.0;
+            P.Clip(_spherePlane - int(k), H, _sphereLabel, 1e-14);
+        }
+        double volume = 0.0;
+        const double zero[3] = {0.0, 0.0, 0.0};
+        for (int F = 0; F < P.GetNumFaces(); ++F) {
+            const double* a = P.GetPoint(P.GetFaceVertex(F, 0));
+            for (int k = 1; k + 1 < P.GetFaceSize(F); ++k) {
+                (void)zero;
+                volume += ComputeDeterminant3(a, P.GetPoint(P.GetFaceVertex(F, k)), P.GetPoint(P.GetFaceVertex(F, k + 1))) / 6.0;
+            }
+        }
+        D._rho = std::cbrt(4.0 * M_PI / 3.0 / volume);
+        return D;
+    }();
+    return dirs;
+}
+
 // Visits, for each site i in [first, last) with a non-empty cell,
 // visit(i, fragments) with the cell clipped to each domain tet it overlaps.
 template <class Visit>
 void
-_ForEachCell(const PowerTriangulation& pd, const _DomainTets& domain, int first, int last, const Visit& visit)
+_ForEachCell(const PowerTriangulation& pd, const _DomainTets& domain, int first, int last, const Visit& visit,
+             const std::vector<double>* ballWeights = nullptr)
 {
+    const _SphereDirections* sphere = ballWeights ? &_GetSphereDirections() : nullptr;
     const GEO::Delaunay& T = *pd._delaunay;
     const double* dlo = domain.GetLow();
     const double* dhi = domain.GetHigh();
@@ -448,6 +539,29 @@ _ForEachCell(const PowerTriangulation& pd, const _DomainTets& domain, int first,
         if (cell.IsEmpty()) {
             continue;
         }
+        if (sphere) {
+            // Free surface: the polyhedral ball of radius sqrt(lambda_i) about the generator.
+            const double lambda = (*ballWeights)[size_t(i)];
+            if (not (lambda > 0.0)) {
+                continue;
+            }
+            const double r = sphere->_rho * std::sqrt(lambda);
+            for (size_t k = 0; k < sphere->_n.size() and not cell.IsEmpty(); ++k) {
+                _Plane H;
+                for (int c = 0; c < 3; ++c) {
+                    H._n[c] = -sphere->_n[k][c];
+                    H._o[c] = si[c];
+                }
+                H._c = r;
+                H._sign = 1.0;
+                if (cell.GetSide(H) == 0) {
+                    cell.Clip(_spherePlane - int(k), H, _sphereLabel, _onPlaneTolerance * scale);
+                }
+            }
+            if (cell.IsEmpty()) {
+                continue;
+            }
+        }
         double lo[3], hi[3];
         cell.GetBounds(lo, hi);
         domain.Find(lo, hi, i, stamp, candidates);
@@ -492,7 +606,8 @@ _ForEachCell(const PowerTriangulation& pd, const _DomainTets& domain, int first,
 }
 
 bool
-_IntegrateCells(const PowerTriangulation& pd, const _DomainTets& domain, int first, int last, Accumulator& acc)
+_IntegrateCells(const PowerTriangulation& pd, const _DomainTets& domain, int first, int last, Accumulator& acc,
+                const std::vector<double>* ballWeights)
 {
     const int n = acc.GetNumSites();
     _ForEachCell(pd, domain, first, last, [&](int i, const std::vector<_Polyhedron>& fragments) {
@@ -524,10 +639,25 @@ _IntegrateCells(const PowerTriangulation& pd, const _DomainTets& domain, int fir
                 if (label > i and label < n) {
                     acc.AddFacetPiece(i, label, facet);
                 }
+                if (label == _sphereLabel) {
+                    // Free surface: the faces of the polyhedral ball.
+                    Moments surface(3);
+                    for (int k = 1; k + 1 < f.GetFaceSize(F); ++k) {
+                        MakeRelative(f.GetPoint(f.GetFaceVertex(F, k)), q, 3, b);
+                        MakeRelative(f.GetPoint(f.GetFaceVertex(F, k + 1)), q, 3, c);
+                        const double u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+                        const double w[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+                        double x[3];
+                        ComputeCross(u, w, x);
+                        const double* tri[3] = {a, b, c};
+                        surface.AddSimplex(tri, 3, 0.5 * std::sqrt(ComputeDot(x, x, 3)));
+                    }
+                    acc.AddSurfacePiece(i, surface);
+                }
             }
             acc.AddCellFragment(i, m);
         }
-    });
+    }, ballWeights);
     return true;
 }
 
@@ -783,11 +913,15 @@ ComputePowerCells3D(
     const std::vector<double>& sites,
     const PowerTriangulation& pd,
     bool parallel,
-    Accumulator& acc)
+    Accumulator& acc,
+    const std::vector<double>* ballWeights)
 {
     const _DomainTets tets(domain);
+    if (ballWeights) {
+        _GetSphereDirections();  // built once, before the threads
+    }
     ForEachSiteChunk(acc.GetNumSites(), parallel, sites, 3, acc, [&](int first, int last, Accumulator& part) {
-        return _IntegrateCells(pd, tets, first, last, part);
+        return _IntegrateCells(pd, tets, first, last, part, ballWeights);
     });
 }
 

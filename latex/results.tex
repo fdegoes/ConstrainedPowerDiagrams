@@ -209,7 +209,9 @@ These data are achievable (\S\ref{sec:background}) but not realizable in general
 \citet{Bourne2025Inverting} and \citet{Bourne2026ConvexOrder} distribute an EBSD map of a single-phase steel with $n \!=\! 243$ grains in a $252.25\,\mu\mathrm{m}$ square, provided to them by Tata Steel.
 On it, the estimate \eqref{eq:regularized-practical} is $\alpha \!=\! 0.94$, $62$ times the bound \eqref{eq:regularized-distinct}, and maximizing $\jointdual_\alpha$ at $0.99$ times the estimate converges in $6$ iterations (Fig.~\ref{fig:ebsd}).
 The fitted cells have exactly the measured areas, and their centroids move by a median of $0.09$ grain sizes and at most $1.2$ grain sizes, the largest moves occurring for the smallest grains.
-At the same $\alpha$, the Frank--Wolfe iterations of \citet{Bourne2026ConvexOrder} stall at a residual of $10^{-5}$, and with their setting $\alpha \!=\! 9$, ten times the estimate, they do not converge.
+At the same $\alpha$, the Frank--Wolfe iterations of \citet{Bourne2026ConvexOrder} stop on their gap rule after $13$ iterations, at a residual of $\jointdual_\alpha$ of $3 \cdot 10^{-2}$, and, when continued, stall at about $10^{-5}$.
+With their setting $\alpha \!=\! 9$, ten times the estimate, no method converges: their gap rule stops Frank--Wolfe after about $400$ iterations at a residual of $0.2$, and our damped Newton steps stop making progress.
+\incnote{Numbers from the 11-20 Linux run and a 10\,s smoke test of \texttt{run\_ebsd.py}; update from \texttt{benchmarks/bourne/results/ebsd-own-<date>} and \texttt{ebsd-common-<date>} (\texttt{benchmarks/LINUX\_EBSD\_PROMPT.md}).}
 
 % benchmarks/figures/plot_ebsd.py
 \begin{figure}[t]

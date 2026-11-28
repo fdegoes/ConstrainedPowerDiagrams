@@ -76,7 +76,10 @@ def commands(dt, alphas):
     out = [("pp", ["--integrator", "powerparticles"]),
            ("gm", ["--integrator", "gm", "--stiffness", repr(1.0 / eps ** 2)])]
     for a in alphas:
-        if not dt < 2.0 / np.sqrt(1.0 + a):  # eq:softened-time-step
+        # eq:softened-time-step, dt < 2 eps / sqrt(1 + alpha), with the default stiffness 1 / eps^2 = 1
+        # of the softened runs below (no --stiffness).
+        eps_softened = 1.0
+        if not dt < 2.0 * eps_softened / np.sqrt(1.0 + a):
             sys.exit("dt %g outside the time-step bound for alpha %g" % (dt, a))
         out.append(("softened-a%g" % a, ["--integrator", "softened", "--alpha", repr(a)]))
     out.append(("constrained", ["--integrator", "constrained"]))

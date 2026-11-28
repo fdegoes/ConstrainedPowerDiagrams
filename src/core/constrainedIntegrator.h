@@ -10,7 +10,8 @@ namespace PP
 // sec:flow-constrained; latex/appendix-algorithms.tex, Algorithm
 // "flow-constrained"): the particles are the centroids of the power
 // diagram of the generators, with prescribed volumes.
-//   qtilde  = (1 + dt^2) q^k + dt v^k
+//   qtilde  = q^k + dt v^k + kappa dt^2 (q^k - p^k), kappa = 1 / eps^2, which differs from
+//             eq:flow-shake-step-pred along the dilation gauge (IntegratorOptions::_shakeForcePrediction)
 //   (c_B, B_B) = the cut cells of the dual graph of p^k and their sides
 //   (u, w, s, t, s_B) = ConstrainedJointSolver with sites q^k, targets
 //                  qtilde, direction p^k and the sides (c_B, B_B), from u = 0

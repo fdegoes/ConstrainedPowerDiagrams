@@ -171,7 +171,15 @@ JointDual::GetResidual(const Vector& g) const
 double
 JointDual::_GetCellSize() const
 {
-    return std::pow(_domain.GetVolume() / double(GetNumSites()), 1.0 / _dim);
+    // The mean cell size: of the domain, or of the fluid with a free surface.
+    double volume = _domain.GetVolume();
+    if (_domain.HasFreeSurface()) {
+        volume = 0.0;
+        for (double v : _volumes) {
+            volume += v;
+        }
+    }
+    return std::pow(volume / double(GetNumSites()), 1.0 / _dim);
 }
 
 // Block-sparse assembly of N, written in place into its compressed column
@@ -461,6 +469,33 @@ JointDual::GetNegatedHessian(const ShiftedDiagram& diagram, double eta, SparseMa
             continue;
         }  // coincident generators share no facet of positive measure
         _AddFacetBlocks(diagram, f, minDistance, A);
+    }
+    // Free surfaces: the diagonal terms of a facet with d_ij -> R_i (ShiftedDiagram).
+    for (size_t k = 0; k < diagram.GetNumSurfaces(); ++k) {
+        if (not (diagram.GetSurfaceRadius(k) > 0.0)) {
+            continue;
+        }
+        const int i = diagram.GetSurface(k)._i;
+        if (HasWeights()) {
+            A.Diagonal(i, s - 1, s - 1) += diagram.GetSurfaceWeightWeightCoef(k);
+        }
+        if (not HasShifts()) {
+            continue;
+        }
+        double B[9], b[3];
+        diagram.GetSurfaceShiftShiftBlock(k, B);
+        for (int r = 0; r < _dim; ++r) {
+            for (int c = 0; c < _dim; ++c) {
+                A.Diagonal(i, r, c) += B[_dim * r + c];
+            }
+        }
+        if (HasWeights()) {
+            diagram.GetSurfaceShiftWeightBlock(k, b);
+            for (int r = 0; r < _dim; ++r) {
+                A.Diagonal(i, r, _dim) += b[r];
+                A.Diagonal(i, _dim, r) += b[r];
+            }
+        }
     }
     if (HasShifts() and _pairRadiusRatio > 0.0 and _pairActivity > 0.0) {
         _AddPairRegularization(diagram, A);

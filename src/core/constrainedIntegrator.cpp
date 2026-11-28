@@ -6,6 +6,156 @@
 namespace PP
 {
 
+namespace
+{
+
+// The start of the bordered solve from generators g with shifted weights lambda (a power diagram
+// with the prescribed volumes): the lifted points (g_i, |g_i|^2 - lambda_i) are moved by
+//   T(x)_i = a x_i + b + sum_{B containing i} kappa_B (x_i - x_{c_B})
+// (heights without b), a homothety with branch dilations about the cut cells, which keeps the
+// cells, with (a, b, kappa) such that the shifts u = T(g) - q satisfy the constraints of
+// eq:flow-line-constraint with the direction p. Returns the shifts and the weights
+// w = lambda' - |u|^2 - 2 u^T (q - targets) of the joint dual (eq:shifted-site); false if the
+// constraint system is singular or the dilation not positive.
+bool
+_GaugedStart(
+    int dim,
+    const std::vector<double>& g,
+    const std::vector<double>& lambda,
+    const std::vector<double>& q,
+    const std::vector<double>& targets,
+    const std::vector<double>& p,
+    const std::vector<double>& volumes,
+    const std::vector<CutCellSide>& sides,
+    std::vector<double>& shifts,
+    std::vector<double>& weights)
+{
+    const size_t n = volumes.size(), nb = sides.size();
+    const int nt = 1 + dim + int(nb);
+    // Columns: the generators moved by each parameter, (dim n) values; constant part 0.
+    std::vector<std::vector<double>> cols(size_t(nt), std::vector<double>(size_t(dim) * n, 0.0));
+    cols[0] = g;
+    for (int a = 0; a < dim; ++a) {
+        for (size_t i = 0; i < n; ++i) {
+            cols[size_t(1 + a)][size_t(dim) * i + size_t(a)] = 1.0;
+        }
+    }
+    for (size_t B = 0; B < nb; ++B) {
+        const int c = sides[B]._cut;
+        for (int i : sides[B]._side) {
+            for (int a = 0; a < dim; ++a) {
+                cols[size_t(1 + dim) + B][size_t(dim) * size_t(i) + size_t(a)] =
+                    g[size_t(dim) * size_t(i) + size_t(a)] - g[size_t(dim) * size_t(c) + size_t(a)];
+            }
+        }
+    }
+    // Rows of the constraints applied to a shift field x: dilation, translations, branches.
+    auto rows = [&](const std::vector<double>& x) {
+        Eigen::VectorXd r = Eigen::VectorXd::Zero(nt);
+        for (size_t i = 0; i < n; ++i) {
+            for (int a = 0; a < dim; ++a) {
+                const size_t k = size_t(dim) * i + size_t(a);
+                r[0] += volumes[i] * x[k] * p[k];
+                r[1 + a] += volumes[i] * x[k];
+            }
+        }
+        for (size_t B = 0; B < nb; ++B) {
+            const int c = sides[B]._cut;
+            for (int i : sides[B]._side) {
+                for (int a = 0; a < dim; ++a) {
+                    const size_t k = size_t(dim) * size_t(i) + size_t(a);
+                    r[1 + dim + int(B)] += volumes[size_t(i)] * x[k] * (p[k] - p[size_t(dim) * size_t(c) + size_t(a)]);
+                }
+            }
+        }
+        return r;
+    };
+    Eigen::MatrixXd M(nt, nt);
+    for (int j = 0; j < nt; ++j) {
+        M.col(j) = rows(cols[size_t(j)]);
+    }
+    const Eigen::VectorXd rhs = rows(q);
+    Eigen::FullPivLU<Eigen::MatrixXd> lu(M);
+    if (not lu.isInvertible()) {
+        return false;
+    }
+    const Eigen::VectorXd theta = lu.solve(rhs);
+    if (not (theta[0] > 0.0)) {
+        return false;
+    }
+    // The heights move with the same homothety (without b) and branch dilations.
+    std::vector<double> h(n);
+    for (size_t i = 0; i < n; ++i) {
+        double g2 = 0.0;
+        for (int a = 0; a < dim; ++a) {
+            g2 += g[size_t(dim) * i + size_t(a)] * g[size_t(dim) * i + size_t(a)];
+        }
+        h[i] = g2 - lambda[i];
+    }
+    std::vector<double> P(size_t(dim) * n, 0.0), H(n);
+    for (size_t i = 0; i < n; ++i) {
+        H[i] = theta[0] * h[i];
+    }
+    for (int j = 0; j < nt; ++j) {
+        for (size_t k = 0; k < P.size(); ++k) {
+            P[k] += theta[j] * cols[size_t(j)][k];
+        }
+    }
+    for (size_t B = 0; B < nb; ++B) {
+        const int c = sides[B]._cut;
+        for (int i : sides[B]._side) {
+            H[size_t(i)] += theta[1 + dim + int(B)] * (h[size_t(i)] - h[size_t(c)]);
+        }
+    }
+    shifts.assign(P.size(), 0.0);
+    weights.assign(n, 0.0);
+    for (size_t i = 0; i < n; ++i) {
+        double P2 = 0.0, w = 0.0;
+        for (int a = 0; a < dim; ++a) {
+            const size_t k = size_t(dim) * i + size_t(a);
+            P2 += P[k] * P[k];
+            shifts[k] = P[k] - q[k];
+            w -= shifts[k] * shifts[k] + 2.0 * shifts[k] * (q[k] - targets[k]);
+        }
+        weights[i] = (P2 - H[i]) + w;  // lambda' - |u|^2 - 2 u^T (q - targets)
+    }
+    return true;
+}
+
+// With a free surface: true if every connected fluid component (through the
+// facets) has a free surface, so that the Hessian of G has no null space
+// (tests/testFreeSurface.cpp) and the correction needs no gauge.
+bool
+_EveryComponentHasFreeSurface(const ShiftedDiagram& d)
+{
+    const int n = d.GetNumSites();
+    std::vector<int> parent(static_cast<size_t>(n));
+    for (int i = 0; i < n; ++i) {
+        parent[size_t(i)] = i;
+    }
+    auto find = [&](int i) {
+        while (parent[size_t(i)] != i) {
+            i = parent[size_t(i)] = parent[size_t(parent[size_t(i)])];
+        }
+        return i;
+    };
+    for (size_t f = 0; f < d.GetNumFacets(); ++f) {
+        parent[size_t(find(d.GetFacet(f)._i))] = find(d.GetFacet(f)._j);
+    }
+    std::vector<char> free(static_cast<size_t>(n), 0);
+    for (size_t k = 0; k < d.GetNumSurfaces(); ++k) {
+        free[size_t(find(d.GetSurface(k)._i))] = 1;
+    }
+    for (int i = 0; i < n; ++i) {
+        if (d.GetVolume(i) > 0.0 and not free[size_t(find(i))]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 std::vector<CutCellSide>
 ConstrainedIntegrator::_FindCutCellSides(const ShiftedDiagram& diagram)
 {
@@ -89,6 +239,9 @@ ConstrainedIntegrator::Initialize(ParticleState& state) const
     if (not _Prepare(state, next, res) or not _MakeCentroidal(next, res)) {
         return res;
     }
+    if (_domain.HasFreeSurface() and not _MoveToCentroids(next, res._error)) {
+        return res;
+    }
     ShiftedDiagram diagram;
     if (not _BuildDiagram(next, diagram, res._error)) {
         return res;
@@ -131,7 +284,10 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
     if (not _BuildDiagram(cur, current, res._error)) {
         return res;
     }
-    const std::vector<CutCellSide> sides = _FindCutCellSides(current);
+    // With a free surface the Hessian of G has no null space, so the correction has no gauge and no
+    // cut cells (latex/flow.tex, sec:flow-dynamics; tests/testFreeSurface.cpp).
+    const bool freeSurface = _domain.HasFreeSurface();
+    const std::vector<CutCellSide> sides = freeSurface ? std::vector<CutCellSide>() : _FindCutCellSides(current);
     {
         // The state at the start of the step on its own diagram.
         ParticleState start = cur;
@@ -139,11 +295,12 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
         res._startMeasures = _Measure(current, start);
     }
 
-    // Prediction of eq:flow-shake-step-pred with the potential scaled by kappa = _stiffness, and the
-    // force f of IntegratorOptions::_constrainedPotential:
-    //   quantization  f = q - p at the current generators p, so that the gauge only corrects the
-    //                 remainder (s - kappa dt^2 along p): the same discrete equation, with a
-    //                 prediction close to its solution instead of one dilated by kappa dt^2;
+    // Prediction of eq:flow-shake-step-pred with the potential scaled by kappa = _stiffness = 1 / eps^2.
+    // With theta = 0, the quantization potential and the shake correction, it is the dilation
+    // (1 + kappa dt^2) q + dt v of eq:flow-shake-step-pred if not _shakeForcePrediction (the default
+    // is the force form). Otherwise it holds the force f of IntegratorOptions::_constrainedPotential:
+    //   quantization  f = q - p at the current generators p, which differs from the dilation along
+    //                 the gauge (s shifted by kappa dt^2): the same new particles;
     //   volume        f = c0 - q, with c0 the centroids of the particles' own diagram;
     //   softened      f = -(1 + 1/alpha) u_alpha, the shifts of G_alpha with sites and targets at q.
     // With theta = _newmarkTheta > 0 (quantization only), the prediction holds the explicit part
@@ -153,6 +310,11 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
     using Potential = IntegratorOptions::ConstrainedPotential;
     const double kappa = _options._stiffness;
     const double theta = _options._newmarkTheta;
+    // Generalized-alpha (Chung & Hulbert 1993) with high-frequency spectral radius rho in [0, 1]
+    // instead of Newmark (IntegratorOptions::_generalizedAlphaRho); both treat the force implicitly.
+    const double rho = _options._generalizedAlphaRho;
+    const bool genAlpha = rho >= 0.0;
+    const bool implicitForce = theta > 0.0 or genAlpha;
     std::vector<double> weights = lambda;
     std::vector<double> force(m);
     auto fail = [&](const DualSolver::Result& r) {
@@ -161,12 +323,16 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
         res._error = r._error;
         return res;
     };
-    if (theta > 0.0 and _options._constrainedPotential != Potential::Quantization) {
+    if (implicitForce and _options._constrainedPotential != Potential::Quantization) {
         res._error = "The Newmark weight needs the quantization potential.";
         return res;
     }
+    if (_options._correction != IntegratorOptions::ConstrainedCorrection::Shake and _domain.HasFreeSurface()) {
+        res._error = "The projection corrections do not support a free surface.";
+        return res;
+    }
     if (_options._correction != IntegratorOptions::ConstrainedCorrection::Shake) {
-        if (theta > 0.0 or _options._constrainedPotential != Potential::Quantization or _options._predictionForm or
+        if (implicitForce or _options._constrainedPotential != Potential::Quantization or _options._predictionForm or
             _options._sitesAtPrediction) {
             res._error = "The projections need the quantization potential, theta = 0 and the default form.";
             return res;
@@ -202,18 +368,40 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
     }
     const std::vector<double>& previous = cur._forces;
     std::vector<double> predicted(m);
+    const bool dilation = theta == 0.0 and _options._constrainedPotential == Potential::Quantization and
+                          not _options._shakeForcePrediction;
     for (size_t k = 0; k < m; ++k) {
-        predicted[k] = q[k] + dt * cur._velocities[k] +
-                       kappa * dt * dt * ((1.0 - 2.0 * theta) * force[k] + theta * previous[k]);
+        predicted[k] = dilation ? (1.0 + kappa * dt * dt) * q[k] + dt * cur._velocities[k]
+                                : q[k] + dt * cur._velocities[k] +
+                                      kappa * dt * dt * ((1.0 - 2.0 * theta) * force[k] + theta * previous[k]);
     }
-    const double beta = theta * kappa * dt * dt;
+    double beta = theta * kappa * dt * dt;
+    // Generalized-alpha: the parameters of rho, the Newmark predictor qhat = q + dt v + dt^2 (1/2 -
+    // betaN) a^k, and the explicit part of the shifted equation of motion
+    //   (1 - am) a^{k+1} + am a^k = kappa ((1 - af) f^{k+1} + af f^k) - gauge,
+    // so that q^{k+1} = qtilde + beta f^{k+1} - gauge with beta = (1 - af) betaN kappa dt^2 / (1 - am).
+    double am = 0.0, af = 0.0, gammaN = 0.5, betaN = 0.25;
+    std::vector<double> qhat;
+    if (genAlpha) {
+        am = (2.0 * rho - 1.0) / (rho + 1.0);
+        af = rho / (rho + 1.0);
+        gammaN = 0.5 - am + af;
+        betaN = 1.0 / ((rho + 1.0) * (rho + 1.0));
+        beta = (1.0 - af) * betaN * kappa * dt * dt / (1.0 - am);
+        const std::vector<double>& a = cur._accelerations;
+        qhat.resize(m);
+        for (size_t k = 0; k < m; ++k) {
+            qhat[k] = q[k] + dt * cur._velocities[k] + dt * dt * (0.5 - betaN) * a[k];
+            predicted[k] = qhat[k] + betaN * dt * dt / (1.0 - am) * (af * kappa * force[k] - am * a[k]);
+        }
+    }
     if (beta >= 1.0) {
-        res._error = "The Newmark step needs theta kappa dt^2 < 1.";
+        res._error = "The implicit step needs theta kappa dt^2 < 1 (generalized-alpha: eps >= dt).";
         return res;
     }
     const double invAlpha = beta / (1.0 - beta);
     std::vector<double> targets = predicted;
-    if (theta > 0.0) {
+    if (implicitForce) {
         for (size_t k = 0; k < m; ++k) {
             targets[k] = (predicted[k] - beta * q[k]) / (1.0 - beta);
         }
@@ -224,7 +412,7 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
     // in the correction along p^k).
     std::vector<double> linear;
     if (_options._predictionForm) {
-        if (theta > 0.0 or _options._constrainedPotential != Potential::Quantization) {
+        if (implicitForce or _options._constrainedPotential != Potential::Quantization) {
             res._error = "The prediction form needs the quantization potential and theta = 0.";
             return res;
         }
@@ -236,7 +424,47 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
     }
     std::vector<double> shifts;
     const std::vector<double>& sites = (_options._sitesAtPrediction or _options._predictionForm) ? targets : q;
-    res._solve = MakeJointStart(_domain, sites, targets, _volumes, 0.0, shifts, weights);
+    using Start = IntegratorOptions::ConstrainedStart;
+    bool started = false;
+    if (_domain.HasFreeSurface() and &sites == &q) {
+        // With a free surface there are no constraint rows, so the current diagram itself (whose
+        // centroids are the particles) starts the solve, with weights for the targets (eq:shifted-site).
+        shifts.resize(m);
+        weights.assign(lambda.size(), 0.0);
+        for (size_t i = 0; i < lambda.size(); ++i) {
+            double w = lambda[i];
+            for (int c = 0; c < dim; ++c) {
+                const size_t k = size_t(dim) * i + size_t(c);
+                shifts[k] = generators[k] - q[k];
+                w -= shifts[k] * shifts[k] + 2.0 * shifts[k] * (q[k] - targets[k]);
+            }
+            weights[i] = w;
+        }
+        res._solve = DualSolver::Result();
+        res._solve._status = DualSolver::Status::Converged;
+        started = true;
+    } else if (_options._constrainedStart != Start::Zero and &sites == &q) {
+        std::vector<double> g = generators, gl = lambda;
+        bool ok = true;
+        if (_options._constrainedStart == Start::Advected) {
+            for (size_t k = 0; k < m; ++k) {
+                g[k] += predicted[k] - q[k];
+            }
+            const DualSolver::Result vr = VolumeSolver(_params._solver).Solve(_domain, g, _volumes, gl);
+            ok = vr.HasConverged();
+        }
+        started = ok and _GaugedStart(dim, g, gl, q, targets, generators, _volumes, sides, shifts, weights);
+        if (started) {
+            res._solve = DualSolver::Result();
+            res._solve._status = DualSolver::Status::Converged;
+        } else {
+            weights = lambda;
+            shifts.clear();
+        }
+    }
+    if (not started) {
+        res._solve = MakeJointStart(_domain, sites, targets, _volumes, 0.0, shifts, weights);
+    }
     if (not res._solve.HasConverged()) {
         // The warm start, the shifted weights of the generators p, may leave empty cells at the
         // sites q when p and q differ; start the volume solve again from zero weights (the
@@ -250,12 +478,32 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
         res._error = res._solve._error;
         return res;
     }
-    ConstrainedJointSolver solver(_params._solver);
-    if (theta > 0.0) {
-        solver.SetSoftening(1.0 / invAlpha);
+    if (freeSurface) {
+        // No holonomic constraint: the realizable centroids form an open set, and the step maximizes
+        // G (theta = 0) or G_alpha (theta > 0) with the targets, without gauge rows.
+        if (not linear.empty() or _options._velocityProjection != IntegratorOptions::VelocityProjection::None) {
+            res._error = "The free surface needs the default form and no velocity projection.";
+            return res;
+        }
+        if (implicitForce) {
+            res._solve = SoftenedSolver(_params._solver).Solve(_domain, sites, targets, _volumes, 1.0 / invAlpha, shifts, weights);
+        } else {
+            res._solve = JointSolver(_params._solver).Solve(_domain, sites, targets, _volumes, shifts, weights);
+        }
+        res._gauge = ConstrainedJointSolver::Gauge();
+        res._gauge._translation.assign(size_t(dim), 0.0);
+        if (res._solve.HasConverged() and not _EveryComponentHasFreeSurface(res._solve._diagram)) {
+            res._error = "A fluid component has no free surface: its homotheties need the gauge of the closed domain.";
+            return res;
+        }
+    } else {
+        ConstrainedJointSolver solver(_params._solver);
+        if (implicitForce) {
+            solver.SetSoftening(1.0 / invAlpha);
+        }
+        solver.SetLinearTerm(linear);
+        res._solve = solver.Solve(_domain, sites, targets, _volumes, generators, sides, shifts, weights, res._gauge);
     }
-    solver.SetLinearTerm(linear);
-    res._solve = solver.Solve(_domain, sites, targets, _volumes, generators, sides, shifts, weights, res._gauge);
     res._status = DualSolver::GetStatusString(res._solve._status);
     res._iterations = res._solve._iterations;
     if (not res._solve.HasConverged()) {
@@ -293,6 +541,7 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
     next._velocities.resize(m);
     next._pressures = cur._pressures;
     next._forces = force;
+    next._accelerations.assign(m, 0.0);
     std::vector<double> nextGenerators(m), nextLambda(weights.size());
     for (size_t i = 0; i < weights.size(); ++i) {
         double l = weights[i];
@@ -300,7 +549,14 @@ ConstrainedIntegrator::StepWithGauge(ParticleState& state, double dt) const
             const size_t k = size_t(dim) * i + size_t(c);
             next._positions[k] = targets[k] + (linear.empty() ? 0.0 : linear[k]) - invAlpha * shifts[k] -
                                  s * generators[k] - t[c] - arms[k];
-            next._velocities[k] = (next._positions[k] - q[k]) / dt;
+            if (genAlpha) {
+                const double ak = cur._accelerations[k];
+                const double a1 = (next._positions[k] - qhat[k]) / (betaN * dt * dt);
+                next._accelerations[k] = a1;
+                next._velocities[k] = cur._velocities[k] + dt * ((1.0 - gammaN) * ak + gammaN * a1);
+            } else {
+                next._velocities[k] = (next._positions[k] - q[k]) / dt;
+            }
             nextGenerators[k] = sites[k] + shifts[k];
             l += shifts[k] * shifts[k] + 2.0 * shifts[k] * (sites[k] - targets[k]);
         }
@@ -446,6 +702,9 @@ ConstrainedIntegrator::_ProjectionStep(
         cLast[k] = q[k] + dt * cur._velocities[k];
     }
     const std::vector<double> cAdvected = cLast;
+    // Nearest: start each projection from the generators of the last one (the same diagram up to a
+    // homothety, whose centroids are close to the new ones) instead of alpha (z - c).
+    bool keepGenerators = false;
     auto project = [&](const std::vector<double>& z, double& lam) {
         std::vector<double> targets(m), u(m), w(n);
         for (size_t k = 0; k < m; ++k) {
@@ -456,7 +715,7 @@ ConstrainedIntegrator::_ProjectionStep(
             // prescribed volumes: the start of the G_alpha solve.
             std::vector<double> guess(m), weights = l;
             for (size_t k = 0; k < m; ++k) {
-                guess[k] = alpha * (z[k] - cLast[k]);
+                guess[k] = keepGenerators ? p[k] : alpha * (z[k] - cLast[k]);
             }
             DualSolver::Result vr = VolumeSolver(_params._solver).Solve(_domain, guess, _volumes, weights);
             if (not vr.HasConverged()) {
@@ -691,6 +950,145 @@ ConstrainedIntegrator::_ProjectionStep(
             return res;
         }
         mu = x1;
+    } else if (_options._correction == Correction::Nearest) {
+        // h(tau) = |z - Proj_C(z)|_Vbar along z(tau) = qtilde - tau n^k, with c = Proj_C(z) the last
+        // projection, and h'(tau) = -sum_i Vbar_i n^k_i . (z_i - c_i) / h.
+        std::vector<double> z = predicted;
+        auto distance = [&](double& h, double& dh) {
+            double g = 0.0, dg = 0.0;
+            for (size_t k = 0; k < m; ++k) {
+                const double V = _volumes[k / size_t(dim)];
+                const double d = z[k] - c[k];
+                g += V * d * d;
+                dg -= V * normalNow[k] * d;
+            }
+            h = std::sqrt(g);
+            dh = h > 0.0 ? dg / h : 0.0;
+        };
+        auto evaluate = [&](double x, double& h, double& dh) {
+            for (size_t k = 0; k < m; ++k) {
+                z[k] = predicted[k] - x * normalNow[k];
+            }
+            double lam = 0.0;
+            const DualSolver::Result rr = project(z, lam);
+            distance(h, dh);
+            if (_params._solver._log != nullptr) {
+                // The closest pair of generators relative to their rms spread (diagnostic, O(n^2)).
+                auto closest = [&](const std::vector<double>& g) {
+                    std::vector<double> mean(size_t(dim), 0.0);
+                    for (size_t k = 0; k < m; ++k) {
+                        mean[k % size_t(dim)] += g[k] / double(n);
+                    }
+                    double spread = 0.0, best = 1e300;
+                    for (size_t k = 0; k < m; ++k) {
+                        spread += (g[k] - mean[k % size_t(dim)]) * (g[k] - mean[k % size_t(dim)]) / double(n);
+                    }
+                    for (size_t i = 0; i < n; ++i) {
+                        for (size_t j = i + 1; j < n; ++j) {
+                            double d2 = 0.0;
+                            for (int a = 0; a < dim; ++a) {
+                                const double d = g[dim * i + a] - g[dim * j + a];
+                                d2 += d * d;
+                            }
+                            best = std::min(best, d2);
+                        }
+                    }
+                    return std::sqrt(best / spread);
+                };
+                *_params._solver._log << "  nearest eval: tau " << x << "  alpha " << alpha << "  converged "
+                                      << rr.HasConverged() << "  h " << h << "  h' " << dh << "  lambda " << lam
+                                      << "  closest generators " << closest(p) << "  closest particles "
+                                      << closest(q) << std::endl;
+            }
+            return rr;
+        };
+        double tau = 0.0, h = 0.0, dh = 0.0;
+        distance(h, dh);  // c is the projection of qtilde
+        const double h0 = h, dh0 = dh, alphaNearest = alpha;
+        keepGenerators = true;
+        const double tol = 1e-3 * h0;
+        bool met = false, stopped = false;
+        // The last converged projection, kept when a projection closer to the boundary fails: the
+        // diagrams near the crossing can degenerate (their generators approach each other), and the
+        // step then takes the rest of the correction from the projection, along the new normal.
+        std::vector<double> cKeep = c, pKeep = p, lKeep = l;
+        double alphaKeep = alpha;
+        DualSolver::Result rKeep = r;
+        while (secant < 40) {
+            if (h <= tol) {
+                met = true;
+                break;
+            }
+            if (not (dh < 0.0)) {
+                break;  // at the minimum of h
+            }
+            // Newton on the convex h towards the level 0.1 h: the tangent at tau stays below h, so it
+            // does not pass the first crossing of C. The projection of a point near the boundary of C
+            // has generators alpha (z - c) of size alpha h, so alpha grows as 1 / h to keep them at
+            // the scale of the particles (a direct step to the crossing collapses them).
+            const double target = std::max(0.5 * h, 0.5 * tol);
+            const double next = tau - (h - target) / dh;
+            alpha = alphaNearest * h0 / target;
+            double hn = 0.0, dhn = 0.0;
+            r = evaluate(next, hn, dhn);
+            ++secant;
+            if (not r.HasConverged()) {
+                c = cKeep;
+                p = pKeep;
+                l = lKeep;
+                alpha = alphaKeep;
+                r = rKeep;
+                stopped = true;
+                break;
+            }
+            cKeep = c;
+            pKeep = p;
+            lKeep = l;
+            alphaKeep = alpha;
+            rKeep = r;
+            if (hn > tol and dhn >= 0.0) {
+                // Past the minimum without reaching C: the line misses C. Regula falsi (Illinois) on
+                // h' in [tau, next], where h' changes sign.
+                double a = tau, fa = dh, b = next, fb = dhn, x = next, hx = hn, dx = dhn;
+                int side = 0;
+                while (secant < 60 and b - a > 1e-9 * std::max(std::abs(b), 1e-300) and
+                       std::abs(dx) > 1e-6 * std::abs(dh0)) {
+                    x = (a * fb - b * fa) / (fb - fa);
+                    r = evaluate(x, hx, dx);
+                    ++secant;
+                    if (not r.HasConverged()) {
+                        return fail(r);
+                    }
+                    if (dx < 0.0) {
+                        a = x;
+                        fa = dx;
+                        if (side == -1) {
+                            fb *= 0.5;
+                        }
+                        side = -1;
+                    } else {
+                        b = x;
+                        fb = dx;
+                        if (side == 1) {
+                            fa *= 0.5;
+                        }
+                        side = 1;
+                    }
+                }
+                tau = x;
+                h = hx;
+                dh = dx;
+                break;
+            }
+            tau = next;
+            h = hn;
+            dh = dhn;
+        }
+        mu = tau;
+        if (_params._solver._log != nullptr) {
+            *_params._solver._log << "  nearest: " << (met ? "meets C" : stopped ? "stopped" : "misses C") << "  tau " << tau << "  h/h0 "
+                                  << h / h0 << "  h0 " << h0 << "  evaluations " << secant << std::endl;
+        }
     }
     res._solve = r;
     res._status = DualSolver::GetStatusString(r._status);

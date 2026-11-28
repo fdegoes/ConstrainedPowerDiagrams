@@ -63,6 +63,7 @@ public:
     const std::vector<double>& GetSites() const { return _sites; }
     const std::vector<double>& GetTargets() const { return _targets; }
     const std::vector<double>& GetVolumes() const { return _volumes; }
+    const Domain& GetDomain() const { return _domain; }
     double GetAlpha() const { return _alpha; }
     bool HasShifts() const { return _unknowns != Unknowns::Weights; }
     bool HasWeights() const { return _unknowns != Unknowns::Shifts; }

@@ -3,18 +3,25 @@
 // (the fluid fills the domain: no air or solid particles), and writes
 // the state and its energy and momentum per frame.
 //
-//   runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir>
-//           [--integrator powerparticles|constrained|softened|gm]
-//           [--frames N] [--every K] [--alpha A] [--stiffness k]
-//           [--maxiter N] [--volumetol T] [--lloydtol T] [--lloyditers N] [--log]
-//           [--no-csv] [--no-energy]
+//   runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir> [options]
+//
+// The options are listed by _Usage(): those of the integrators of latex/flow.tex, sec:flow
+// (selected as below), then the experimental ones of the investigations dropped from the paper.
+//   constrained (5.2)          --integrator constrained --epsdt C
+//   implicit constrained (5.3) --integrator constrained --theta 0.25 --epsdt C
+//   implicit projection (5.4)  --integrator softened --implicit-euler --alpha inf --epsdt C
+//   penalty-based (5.5)        --integrator softened --alpha A --epsdt C [--midpoint]
+//   Gallouet & Merigot         --integrator gm --epsdt C
+//   Power Particles            --integrator powerparticles [--sigma S]
+// --epsdt C sets the time scale eps = C dt (the stiffness kappa = 1 / eps^2) from the dt of param.
 //
 // Inputs (the formats of the 2015 code, pp2/SimIO.cpp, ParticlesIO.cpp,
 // Polygon.cpp):
 //   .line   "v x y" vertices and "e i j" edges (1-based) of one closed polygon
 //   .pp     <Fluid> ... </End> blocks of <Particle> records with <pos x y />,
 //           <vel vx vy />, <mass m />, <pres p />, <weight w />,
-//           <targetVol V />; <Air> and <Solid> blocks are rejected
+//           <targetVol V />; <Air> blocks are dropped and imply --free-surface,
+//           <Solid> blocks are rejected
 //   .dat    a header value, then "x y vx vy w p density" per particle; the
 //           target volumes are the cell volumes of the loaded weights
 //   param   "key: value" lines; used: dt, cfl, gravity (pointing down -y),
@@ -139,7 +146,7 @@ _ReadTag(const std::string& line, const char* tag, std::vector<double>& values)
 }
 
 bool
-_ReadPP(const std::string& path, ParticleState& state, std::vector<double>& volumes, std::string& err)
+_ReadPP(const std::string& path, ParticleState& state, std::vector<double>& volumes, bool& hasAir, std::string& err)
 {
     std::ifstream in(path);
     if (not in) {
@@ -152,8 +159,12 @@ _ReadPP(const std::string& path, ParticleState& state, std::vector<double>& volu
     while (std::getline(in, line)) {
         if (line == "<Fluid>") {
             fluid = true;
-        } else if (line == "<Air>" or line == "<Solid>") {
-            err = path + ": " + line + " particles are not supported (the fluid must fill the domain)";
+        } else if (line == "<Air>") {
+            // The air particles of the 2015 code: dropped, the free surface replaces them.
+            hasAir = true;
+            fluid = false;
+        } else if (line == "<Solid>") {
+            err = path + ": " + line + " particles are not supported";
             return false;
         } else if (line == "</End>") {
             fluid = false;
@@ -280,10 +291,17 @@ _WriteFrame(const std::string& path, const ParticleState& s, const std::vector<d
 int
 _Usage()
 {
-    std::cerr << "usage: runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir> "
-                 "[--integrator powerparticles|constrained|softened|gm] [--frames N] [--every K] "
-                 "[--alpha A] [--stiffness k] [--maxiter N] [--volumetol T] [--lloydtol T] [--lloyditers N] "
-                 "[--velocity-projection none|initial|every] [--potential quantization|volume|softened] [--theta T] [--sites particles|prediction] [--form prediction] [--correction shake|projection|symmetric] [--projalpha A] [--projlloyd B] [--projforce dilation|quantization] [--reverse-at N] [--threads N] [--retry N] [--centroidal-frames] [--stretchlimit S] [--pairreg R] [--no-csv] [--no-energy] [--log]"
+    std::cerr << "usage: runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir>\n"
+                 "  run:        [--frames N] [--every K] [--threads N] [--retry N] [--no-csv] [--no-energy] [--log]\n"
+                 "              [--free-surface]\n"
+                 "  integrator: [--integrator powerparticles|constrained|softened|gm]\n"
+                 "              [--epsdt C | --stiffness k] [--alpha A] [--theta T] [--rho R] [--midpoint] [--implicit-euler] [--sigma S]\n"
+                 "  solver:     [--maxiter N] [--volumetol T] [--lloydtol T] [--lloyditers N] [--stretchlimit S] [--pairreg R]\n"
+                 "  experimental (dropped from the paper):\n"
+                 "              [--start zero|current|advected] [--shake-prediction dilation|force] [--velocity-projection none|initial|every]\n"
+                 "              [--potential quantization|volume|softened] [--sites particles|prediction] [--form prediction]\n"
+                 "              [--correction shake|projection|symmetric|nearest] [--projalpha A] [--projlloyd B]\n"
+                 "              [--projforce dilation|quantization] [--centroidal-frames] [--reverse-at N]"
               << std::endl;
     return 2;
 }
@@ -301,6 +319,8 @@ main(int argc, char** argv)
     int frames = 100, every = 1, retries = 0;
     bool centroidalFrames = false;
     int reverseAt = 0;
+    double epsdt = 0.0;
+    bool freeSurface = false;
     bool writeFrames = true, writeEnergy = true;
     PP::IntegratorOptions options;
     Integrator::Parameters params;
@@ -312,6 +332,7 @@ main(int argc, char** argv)
         }
         if (a == "--no-energy") {
             writeEnergy = false;
+            options._measureStartEnergy = false;  // no diagnostic solve at the start of each step
             continue;
         }
         if (a == "--centroidal-frames") {
@@ -319,6 +340,22 @@ main(int argc, char** argv)
             // correction (eq:flow-line-constraint) with no potential and zero velocity, along the
             // scaled normals of the current diagram; the integrator's velocities are kept.
             centroidalFrames = true;
+            continue;
+        }
+        if (a == "--free-surface") {
+            // The fluid fills part of the domain: cells clipped by balls (Domain::SetFreeSurface()).
+            freeSurface = true;
+            continue;
+        }
+        if (a == "--midpoint") {
+            // Softened: the implicit midpoint rule (IntegratorOptions::_softenedMidpoint).
+            options._softenedMidpoint = true;
+            continue;
+        }
+        if (a == "--implicit-euler") {
+            // Softened: the backward Euler step (IntegratorOptions::_softenedImplicitEuler); with
+            // --alpha inf, the constrained potential.
+            options._softenedImplicitEuler = true;
             continue;
         }
         if (a == "--log") {
@@ -352,6 +389,28 @@ main(int argc, char** argv)
             options._alpha = std::stod(v);
         } else if (a == "--stiffness") {
             options._stiffness = std::stod(v);
+            epsdt = 0.0;
+        } else if (a == "--epsdt") {
+            epsdt = std::stod(v);  // eps = epsdt * dt, i.e. kappa = 1 / (epsdt dt)^2, set once dt is read
+        } else if (a == "--sigma") {
+            options._centroidBlend = std::stod(v);  // Power Particles: fraction of the move to the centroids
+        } else if (a == "--start") {
+            // Constrained: the start of the bordered solve, "zero", "current" or "advected".
+            const std::map<std::string, PP::IntegratorOptions::ConstrainedStart> starts = {
+                {"zero", PP::IntegratorOptions::ConstrainedStart::Zero},
+                {"current", PP::IntegratorOptions::ConstrainedStart::Current},
+                {"advected", PP::IntegratorOptions::ConstrainedStart::Advected},
+            };
+            if (not starts.count(v)) {
+                return _Usage();
+            }
+            options._constrainedStart = starts.at(v);
+        } else if (a == "--shake-prediction") {
+            // Constrained (experimental): "force" (q + dt v + kappa dt^2 (q - p), the default) or "dilation" (eq:flow-shake-step-pred).
+            if (v != "dilation" and v != "force") {
+                return _Usage();
+            }
+            options._shakeForcePrediction = (v == "force");
         } else if (a == "--maxiter") {
             params._solver._maxIterations = std::stoi(v);
         } else if (a == "--lloydtol") {
@@ -385,13 +444,16 @@ main(int argc, char** argv)
             options._predictionForm = (v == "prediction");
         } else if (a == "--correction") {
             // Constrained: "shake" (eq:flow-shake-step-corr), "projection" (Proj_C of the prediction) or
-            // "symmetric" (the reversible projection along n^{k-1} + n^{k+1}).
+            // "symmetric" (the reversible projection along n^{k-1} + n^{k+1}) or "nearest" (SHAKE when
+            // its line meets C, else the point of C closest to the line).
             if (v == "shake") {
                 options._correction = PP::IntegratorOptions::ConstrainedCorrection::Shake;
             } else if (v == "projection") {
                 options._correction = PP::IntegratorOptions::ConstrainedCorrection::Projection;
             } else if (v == "symmetric") {
                 options._correction = PP::IntegratorOptions::ConstrainedCorrection::Symmetric;
+            } else if (v == "nearest") {
+                options._correction = PP::IntegratorOptions::ConstrainedCorrection::Nearest;
             } else {
                 return _Usage();
             }
@@ -413,6 +475,8 @@ main(int argc, char** argv)
         } else if (a == "--sites") {
             // Constrained: the sites of the correction, "particles" (default) or "prediction".
             options._sitesAtPrediction = (v == "prediction");
+        } else if (a == "--rho") {
+            options._generalizedAlphaRho = std::stod(v);  // constrained: generalized-alpha spectral radius
         } else if (a == "--theta") {
             options._newmarkTheta = std::stod(v);  // constrained: weight of the force at the new step
         } else if (a == "--stretchlimit") {
@@ -445,6 +509,9 @@ main(int argc, char** argv)
     for (const auto& kv : pp._ignored) {
         std::cerr << "warning: " << kv.first << " " << kv.second << " is not supported and ignored" << std::endl;
     }
+    if (epsdt > 0.0) {
+        options._stiffness = 1.0 / (epsdt * pp._dt * epsdt * pp._dt);
+    }
     std::vector<double> triPts;
     std::vector<int> tris;
     PP::Domain domain;
@@ -457,7 +524,8 @@ main(int argc, char** argv)
     ParticleState state;
     std::vector<double> volumes;
     const bool dat = particlesPath.size() > 4 and particlesPath.substr(particlesPath.size() - 4) == ".dat";
-    if (dat ? not _ReadDat(particlesPath, state, err) : not _ReadPP(particlesPath, state, volumes, err)) {
+    bool hasAir = false;
+    if (dat ? not _ReadDat(particlesPath, state, err) : not _ReadPP(particlesPath, state, volumes, hasAir, err)) {
         std::cerr << err << std::endl;
         return 2;
     }
@@ -470,18 +538,37 @@ main(int argc, char** argv)
         }
         volumes = d.GetCells()._volumes;
     }
-    // The targets must sum to the domain area (the fluid fills it): the
-    // stored volumes are rounded (e.g. sum 1 + 1.2e-8), which the volume
-    // solves cannot reach to 1e-9, so they are rescaled.
+    freeSurface = freeSurface or hasAir;
+    if (freeSurface and dat) {
+        std::cerr << "the free surface needs a .pp input with target volumes" << std::endl;
+        return 2;
+    }
+    domain.SetFreeSurface(freeSurface);
     double sum = 0.0;
     for (double V : volumes) {
         sum += V;
     }
-    if (std::fabs(sum - domain.GetVolume()) > 1e-3 * domain.GetVolume()) {
-        std::cerr << "warning: target volumes sum to " << sum << ", domain area " << domain.GetVolume() << std::endl;
-    }
-    for (double& V : volumes) {
-        V *= domain.GetVolume() / sum;
+    if (freeSurface) {
+        // The fluid fills part of the domain: the targets are kept, and the weights start at the
+        // isolated-ball value lambda_i = Vbar_i / pi (the loaded weights are those of the air
+        // particles of the 2015 code).
+        if (not (sum < domain.GetVolume())) {
+            std::cerr << "the fluid volume " << sum << " must be smaller than the domain area " << domain.GetVolume()
+                      << " for a free surface" << std::endl;
+            return 2;
+        }
+        state._weights = PP::GetDefaultWeights(domain, volumes);
+        state._shifts.assign(state._positions.size(), 0.0);
+    } else {
+        // The targets must sum to the domain area (the fluid fills it): the
+        // stored volumes are rounded (e.g. sum 1 + 1.2e-8), which the volume
+        // solves cannot reach to 1e-9, so they are rescaled.
+        if (std::fabs(sum - domain.GetVolume()) > 1e-3 * domain.GetVolume()) {
+            std::cerr << "warning: target volumes sum to " << sum << ", domain area " << domain.GetVolume() << std::endl;
+        }
+        for (double& V : volumes) {
+            V *= domain.GetVolume() / sum;
+        }
     }
 
     params._gravity = {0.0, -pp._gravity};
@@ -502,7 +589,13 @@ main(int argc, char** argv)
             << "\nintegrator " << integrator->GetName() << "\nparticles_count " << volumes.size() << "\ndt " << pp._dt
             << "\ncfl " << pp._cfl << "\ngravity " << pp._gravity << "\ncap_tol " << pp._capTolerance
             << "\ncap_max_iters " << pp._capIterations << "\nalpha " << options._alpha << "\nstiffness "
-            << options._stiffness << "\nframes " << frames << "\nevery " << every << "\nframe_csv "
+            << options._stiffness << "\neps " << (options._stiffness > 0.0 ? 1.0 / std::sqrt(options._stiffness) : 0.0)
+            << "\neps_over_dt " << (options._stiffness > 0.0 ? 1.0 / (std::sqrt(options._stiffness) * pp._dt) : 0.0)
+            << "\nfree_surface " << (domain.HasFreeSurface() ? "yes" : "no") << "\nsigma " << options._centroidBlend << "\ntheta " << options._newmarkTheta << "\nrho " << options._generalizedAlphaRho << "\nmidpoint "
+            << (options._softenedMidpoint ? "yes" : "no") << "\nimplicit_euler "
+            << (options._softenedImplicitEuler ? "yes" : "no") << "\ncorrection " << int(options._correction)
+            << "\npotential " << int(options._constrainedPotential) << "\nconstrained_start " << int(options._constrainedStart) << "\nshake_prediction "
+            << (options._shakeForcePrediction ? "force" : "dilation") << "\nframes " << frames << "\nevery " << every << "\nframe_csv "
             << (writeFrames ? "yes" : "no") << "\nenergy_csv " << (writeEnergy ? "yes" : "no") << "\n";
     }
 
@@ -680,6 +773,13 @@ main(int argc, char** argv)
                 reversed._velocities[k] = -state._velocities[k];
             }
             reversed._forces = normal;
+            if (options._newmarkTheta > 0.0 and options._generalizedAlphaRho < 0.0) {
+                // Newmark: the previous force of the reversed step is f^{N+1} = q^{N+1} - p^{N+1},
+                // whose generators p^{N+1} = q^{N+1} + u are those of the extra step.
+                for (size_t k = 0; k < m; ++k) {
+                    reversed._forces[k] = -state._shifts[k];
+                }
+            }
             state = reversed;
             std::cout << "reversal at frame " << frame << std::endl;
         }

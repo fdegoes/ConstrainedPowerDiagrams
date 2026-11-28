@@ -3,6 +3,8 @@
 
 #include "core/integrator.h"
 
+#include <cmath>
+
 namespace PP
 {
 
@@ -12,11 +14,13 @@ namespace PP
 // constraints are softened with stiffness alpha (IntegratorOptions::_alpha).
 //   (u, w)  = SoftenedSolver with sites and targets q^k, from u = 0 and the
 //             weights of F at q^k, warm-started from lambda^k
-//   v^{k+1} = v^k - (1 + 1/alpha) dt u
-//             (= v^k + (1 + alpha) dt (c - q^k) at convergence)
+//   v^{k+1} = v^k - kappa (1 + 1/alpha) dt u
+//             (= v^k + kappa (1 + alpha) dt (c - q^k) at convergence)
 //   q^{k+1} = q^k + dt v^{k+1}
 //   p^{k+1} = q^k + u,  lambda^{k+1} = w + |u|^2
-// Stable for dt < 2 / sqrt(1 + alpha) (eq:softened-time-step).
+// with kappa = IntegratorOptions::_stiffness = 1 / eps^2. Stable for
+// dt < 2 / sqrt(kappa (1 + alpha)) (eq:softened-time-step). With
+// IntegratorOptions::_softenedMidpoint, the implicit midpoint rule instead.
 // Initialize() moves the particles to a centroidal diagram (as the constrained
 // integrator) and solves H_alpha there, whose shifts vanish.
 class SoftenedIntegrator : public Integrator
@@ -30,7 +34,10 @@ public:
     bool Measure(const ParticleState& state, FlowMeasures& measures, std::string& err) const override;
     double GetPotential(double quantization, double centroidResidual) const override
     {
-        return quantization + (1.0 + _options._alpha) * centroidResidual;
+        // alpha = infinity (the constrained potential): the particles are the centroids, R = 0.
+        return _options._stiffness * (quantization + (std::isinf(_options._alpha)
+                                                          ? 0.0
+                                                          : (1.0 + _options._alpha) * centroidResidual));
     }
 
 private:
@@ -38,6 +45,10 @@ private:
     // diagram: shifts and weights on return.
     bool _Solve(const ParticleState& cur, std::vector<double>& shifts, std::vector<double>& weights,
                 Result& res) const;
+    // The implicit midpoint step (IntegratorOptions::_softenedMidpoint) from the prepared state cur.
+    Result _MidpointStep(ParticleState& state, const ParticleState& cur, Result res, double dt) const;
+    // The backward Euler step (IntegratorOptions::_softenedImplicitEuler) from the prepared state cur.
+    Result _ImplicitEulerStep(ParticleState& state, const ParticleState& cur, Result res, double dt) const;
 };
 
 } // namespace PP

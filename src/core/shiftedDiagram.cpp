@@ -137,4 +137,36 @@ ShiftedDiagram::GetWeightWeightCoef(size_t f, double minDistance) const
     return 0.5 * _cells._facets[f]._area * _GetHessianInverseDistance(f, minDistance);
 }
 
+void
+ShiftedDiagram::GetSurfaceShiftShiftBlock(size_t k, double* B) const
+{
+    const int dim = GetDimension();
+    const PowerCells::Surface& S = _cells._surfaces[k];
+    const double* c = _GetTarget(S._i);
+    const double g = 2.0 / GetSurfaceRadius(k);
+    for (int r = 0; r < dim; ++r) {
+        for (int s = 0; s < dim; ++s) {
+            B[dim * r + s] = g * (S._secondMoment[dim * r + s] + S._area * (S._centroid[r] - c[r]) * (S._centroid[s] - c[s]));
+        }
+    }
+}
+
+void
+ShiftedDiagram::GetSurfaceShiftWeightBlock(size_t k, double* b) const
+{
+    const int dim = GetDimension();
+    const PowerCells::Surface& S = _cells._surfaces[k];
+    const double* c = _GetTarget(S._i);
+    const double g = 1.0 / GetSurfaceRadius(k);
+    for (int r = 0; r < dim; ++r) {
+        b[r] = g * S._area * (S._centroid[r] - c[r]);
+    }
+}
+
+double
+ShiftedDiagram::GetSurfaceWeightWeightCoef(size_t k) const
+{
+    return 0.5 * _cells._surfaces[k]._area / GetSurfaceRadius(k);
+}
+
 } // namespace PP

@@ -234,6 +234,9 @@ if(PP_BUILD_TESTS)
     add_executable(testJointDual tests/testJointDual.cpp)
     target_link_libraries(testJointDual PRIVATE pp_core)
 
+    add_executable(testFreeSurface tests/testFreeSurface.cpp)
+    target_link_libraries(testFreeSurface PRIVATE pp_core)
+
     # exploragram's semi-discrete OT is the reference for the volume solve.
     add_executable(testDualSolvers tests/testDualSolvers.cpp)
     target_link_libraries(testDualSolvers PRIVATE pp_core geogram exploragram_ot)

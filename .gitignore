@@ -48,3 +48,6 @@ benchmarks/overnight/*/synthetic/
 
 # Power Particles experiment outputs (frames, tens of MB per run)
 experiments/*/runs/
+
+# Rendered videos of the flow runs (make_video.py)
+experiments/pp2d/videos/

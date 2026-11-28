@@ -56,7 +56,8 @@ Integrator::_Prepare(const ParticleState& in, ParticleState& out, Result& res) c
     out._positions = in._positions;
     return fill(in._velocities, dim * n, out._velocities, "velocities") and
            fill(in._shifts, dim * n, out._shifts, "shifts") and fill(in._weights, n, out._weights, "weights") and
-           fill(in._pressures, n, out._pressures, "pressures") and fill(in._forces, dim * n, out._forces, "forces");
+           fill(in._pressures, n, out._pressures, "pressures") and fill(in._forces, dim * n, out._forces, "forces") and
+           fill(in._accelerations, dim * n, out._accelerations, "accelerations");
 }
 
 void
@@ -170,6 +171,9 @@ Integrator::_Measure(const ShiftedDiagram& diagram, const ParticleState& state) 
             m._angularMomentum[2] += _volumes[i] * (r[0] * w[1] - r[1] * w[0]);
         }
     }
+    for (size_t k = 0; k < diagram.GetNumSurfaces(); ++k) {
+        m._freeSurface += diagram.GetSurface(k)._area;
+    }
     m._potential = GetPotential(m._quantization, m._centroidResidual);
     m._total = m._kinetic + m._potential + m._gravity;
     return m;
@@ -205,7 +209,7 @@ FlowMeasures::GetCSVHeader(int dim)
     } else {
         h += ",angularMomentum_x,angularMomentum_y,angularMomentum_z";
     }
-    return h;
+    return h + ",freeSurface";
 }
 
 std::string
@@ -227,6 +231,7 @@ FlowMeasures::GetCSVRow(double t) const
     for (double x : _angularMomentum) {
         add(x);
     }
+    add(_freeSurface);
     return row;
 }
 
@@ -245,6 +250,20 @@ Integrator::_MakeCentroidal(ParticleState& state, Result& res) const
     // Warm start from the weights of the state: for inputs that are already centroidal, the
     // diagram of (sites, weights) is the start, and the Lloyd iterations need not move.
     std::vector<double> weights = state._weights;
+    if (_domain.HasFreeSurface()) {
+        // With a free surface, the Lloyd iterations act as a surface tension and round the fluid
+        // over many iterations: the particles are kept as the generators, with the weights of their
+        // volumes (_MoveToCentroids() then makes them the centroids where needed).
+        const DualSolver::Result vr = VolumeSolver(cp._volumeSolver).Solve(_domain, sites, _volumes, weights);
+        res._iterations = vr._iterations;
+        if (not vr.HasConverged()) {
+            res._error = "The volume solve of the initial free-surface diagram did not converge: " + vr._error;
+            return false;
+        }
+        state._shifts.assign(sites.size(), 0.0);
+        state._weights = weights;
+        return true;
+    }
     const CentroidalDiagram::Result cr = CentroidalDiagram(cp).Solve(_domain, _volumes, sites, weights);
     res._iterations = cr._iterations;
     if (not cr._converged) {
@@ -254,6 +273,20 @@ Integrator::_MakeCentroidal(ParticleState& state, Result& res) const
     state._positions = sites;
     state._shifts.assign(sites.size(), 0.0);
     state._weights = weights;
+    return true;
+}
+
+bool
+Integrator::_MoveToCentroids(ParticleState& state, std::string& err) const
+{
+    std::vector<double> p, lambda;
+    _GetDiagram(state, p, lambda);
+    ShiftedDiagram diagram;
+    if (not _BuildDiagram(state, diagram, err)) {
+        return false;
+    }
+    state._positions = diagram.GetCells()._centroids;
+    _SetDiagram(state, p, lambda);
     return true;
 }
 

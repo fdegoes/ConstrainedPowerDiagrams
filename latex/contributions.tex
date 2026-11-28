@@ -69,6 +69,21 @@ The optimal value of \eqref{eq:joint-lagrangian} defines the \emph{dual objectiv
 \end{equation}
 The constrained problem in \eqref{eq:joint-constrained} thus becomes the {unconstrained} maximization of $\jointdual$ over the space of power diagrams, parametrized by both the shifts $\shift$ and the weights $\weight$.
 
+\revnote{New paragraph (2026-11-28): the sites do not affect the solution of the joint problem.}
+The sites $\qq$, however, play no role in the solution of this maximization.
+We write the multipliers in terms of the generators $\dual_i$ and of $\smash{\mu_i = \combweight_i - \norm{\dual_i}^2}$, which, by \eqref{eq:shifted-site}, is the affine change of variables $\smash{\mu_i = \weight_i - 2\,\shift_i\tr \tcentroid_i - \norm{\qq_i}^2}$.
+Expanding the power distance in \eqref{eq:joint-dual} then yields
+\begin{equation}
+  \begin{aligned}
+    \jointdual(\shift, \weight)
+      = {} & \int_\domain \min_i \bigl( \norm{\xx}^2 - 2\,\xx\tr \dual_i - \mu_i \bigr) \, d\xx + \sum\nolimits_i \pvol_i\,\mu_i + 2 \sum\nolimits_i \pvol_i\,\dual_i\tr \tcentroid_i \\
+      & + \sum\nolimits_i \pvol_i \bigl( \norm{\qq_i - \tcentroid_i}^2 - \norm{\tcentroid_i}^2 \bigr) ,
+  \end{aligned}
+  \label{eq:joint-dual-generators}
+\end{equation}
+whose last sum does not depend on the multipliers.
+The maximizing generators, and thus the power diagram, are therefore the same for every choice of sites, which only set the reference from which the shifts $\smash{\shift_i = \dual_i - \qq_i}$ are measured, and, in practice, the starting point of Newton's method at zero shifts.
+
 As detailed in Appendix~\ref{sec:appendix-joint}, the gradient of $\jointdual$ stacks the centroid and volume residuals
 \begin{subequations}
   \label{eq:joint-gradient}
@@ -181,6 +196,10 @@ Introducing the same multipliers as in \S\ref{sec:joint-constraints}, the optima
 \end{equation}
 which only adds a concave quadratic term on the shifts to the joint dual \eqref{eq:joint-dual}.
 The softened problem is thus again the \emph{unconstrained maximization of a concave function} over the shifts and weights.
+\revnote{New sentences (2026-11-28): the proximal reading and the role of the sites.}
+Since the shifts are the offsets $\smash{\shift_i = \dual_i - \qq_i}$ of the generators from the sites, the added term penalizes the distance from the generators to the sites, so that, by \eqref{eq:joint-dual-generators}, maximizing $\jointdual_\alpha$ is a proximal step on $\jointdual$ in the generators, centred at the sites \cite{Rockafellar1976Proximal}.
+Unlike for $\jointdual$, the sites therefore select the solution of the softened problem: among the partitions whose centroids approach $\tcentroid$, it favours those whose generators remain close to $\qq$.
+Placing the sites at the targets, $\qq \!=\! \tcentroid$, makes this penalty vanish exactly when the solution is a centroidal power diagram with centroids $\tcentroid$, so that it measures how far the solution is from such a diagram.
 
 Compared to \S\ref{sec:joint-constraints}, the penalty only modifies the shift derivatives of $\jointdual$.
 The weight gradient \eqref{eq:joint-gradient-weight} is unchanged, so the volumes remain exact at a maximizer, while the shift gradient \eqref{eq:joint-gradient-shift} becomes
@@ -247,7 +266,8 @@ We first compare our results with \citet{Bourne2025Inverting, Bourne2026ConvexOr
 \paragraph{Link to \citet{Bourne2025Inverting}.}
 Our joint problem in \S\ref{sec:joint-constraints} is closely related to the inverse problem considered by \citet{Bourne2025Inverting}, which recovers a power diagram from the volumes and centroids of its cells.
 In their setting, the unknowns are the sites of the diagram, so the generators of the sought diagram and the sites used in the objective are the same.
-In our formulation, the sites $\qq$ and targets $\tcentroid$ are prescribed independently, hence the generators of our solution are the shifted sites $\dual$ of \eqref{eq:shifted-site}.
+In our formulation, the unknowns are the multipliers, and the generators of our solution are the shifted sites $\dual$ of \eqref{eq:shifted-site}, which, by \eqref{eq:joint-dual-generators}, do not depend on the sites $\qq$.
+\revnote{Sentence revised (2026-11-28): the sites no longer appear as an independent input of the joint problem.}
 % 
 The two formulations also handle the volume and centroid constraints differently.
 The objective gradient proposed by \citet{Bourne2025Inverting} equals the centroid residual only on the submanifold of weights that enforce the target volumes, so their characterization of solutions holds only once the volume constraints are satisfied, requiring every centroid update to be preceded by a weight solve.
@@ -257,7 +277,8 @@ For every value of the multipliers, the volume and centroid residuals are exactl
 % 
 Yet, the two formulations share the same solutions.
 At weights that enforce the volumes, $\jointdual$ reduces to their objective, up to a factor of two and an additive constant. % (Appendix~\ref{sec:appendix-regularized}).
-Therefore, our results generalize \citet{Bourne2025Inverting} by recovering their inverse problem when the volumes are enforced, while also admitting arbitrary sites, maximizations over the shifts with the weights held fixed, and the softened extension of \S\ref{sec:regularized-joint}.
+Therefore, our results generalize \citet{Bourne2025Inverting} by recovering their inverse problem when the volumes are enforced, while also admitting maximizations over the shifts with the weights held fixed, and the softened extension of \S\ref{sec:regularized-joint}, in which the sites set the centre of the penalty.
+\revnote{``Arbitrary sites'' removed (2026-11-28), since the sites do not affect the solution of the joint problem.}
 
 \paragraph{Link to \citet{Bourne2026ConvexOrder}.}
 The progression from \S\ref{sec:joint-constraints} to \S\ref{sec:regularized-joint} also relates to the subsequent work of \citet{Bourne2026ConvexOrder}.

@@ -4,6 +4,7 @@
 #include "core/powerCells.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,16 @@ class Domain;
 //   d2H/dw_i dw_j   = GetWeightWeightCoef(f)
 // and the diagonal blocks are minus the sums of the (a, a) terms over the
 // facets of cell i (eq:appendix-blocks-diag).
+//
+// With a free surface (Domain::HasFreeSurface()), the free surface S_i of
+// cell i (on the sphere of radius R_i = sqrt(lambda_i) about p_i, where the
+// power distance has gradient of norm 2 R_i, as 2 d_ij across a facet) adds
+// to the diagonal block of i the terms of a facet with d_ij replaced by R_i:
+//   GetSurfaceShiftShiftBlock(k) = 2 / R_i ∫_{S_i} (x - cbar_i)(x - cbar_i)^T dA
+//   GetSurfaceShiftWeightBlock(k) = 1 / R_i ∫_{S_i} (x - cbar_i) dA
+//   GetSurfaceWeightWeightCoef(k) = |S_i| / (2 R_i)
+// (with signs as the (a, a) terms of a facet), so that the Hessian is
+// negative definite on every fluid component with a free surface.
 class ShiftedDiagram
 {
 public:
@@ -85,6 +96,15 @@ public:
     void GetShiftShiftBlock(size_t f, int a, int b, double* B, double minDistance = 0.0) const;
     void GetShiftWeightBlock(size_t f, int a, double* b, double minDistance = 0.0) const;
     double GetWeightWeightCoef(size_t f, double minDistance = 0.0) const;
+
+    // Free surfaces (empty without one), see the class comment.
+    size_t GetNumSurfaces() const { return _cells._surfaces.size(); }
+    const PowerCells::Surface& GetSurface(size_t k) const { return _cells._surfaces[k]; }
+    // R_i = sqrt(lambda_i) of the cell of surface k.
+    double GetSurfaceRadius(size_t k) const { return std::sqrt(std::max(0.0, _shiftedWeights[_cells._surfaces[k]._i])); }
+    void GetSurfaceShiftShiftBlock(size_t k, double* B) const;
+    void GetSurfaceShiftWeightBlock(size_t k, double* b) const;
+    double GetSurfaceWeightWeightCoef(size_t k) const;
 
 private:
     // Prescribed centroid cbar_a.

@@ -121,7 +121,7 @@ class Accumulator
 {
 public:
     Accumulator(int dim, const std::vector<double>& sites)
-        : _dim(dim), _n(int(sites.size() / dim)), _sites(sites), _cells(_n, Moments(dim))
+        : _dim(dim), _n(int(sites.size() / dim)), _sites(sites), _cells(_n, Moments(dim)), _surfaces(_n, Moments(dim))
     { }
 
     int GetNumSites() const { return _n; }
@@ -145,12 +145,21 @@ public:
         _facets.emplace_back(_MakeKey(i, j), m);
     }
 
+    // Adds a piece of the free surface of cell i (moments about site i).
+    void AddSurfacePiece(int i, const Moments& m)
+    {
+        if (m._mass > 0.0) {
+            _surfaces[i].Add(m, 1.0);
+        }
+    }
+
     // Adds the moments of other (the fragments of another part of the
     // domain).
     void Merge(const Accumulator& other)
     {
         for (int i = 0; i < _n; ++i) {
             _cells[i].Add(other._cells[i], 1.0);
+            _surfaces[i].Add(other._surfaces[i], 1.0);
         }
         _facets.insert(_facets.end(), other._facets.begin(), other._facets.end());
     }
@@ -172,6 +181,17 @@ public:
         std::vector<std::pair<uint64_t, Moments>> pieces = _facets;
         std::stable_sort(pieces.begin(), pieces.end(),
                          [](const auto& a, const auto& b) { return a.first < b.first; });
+        out._surfaces.clear();
+        for (int i = 0; i < _n; ++i) {
+            if (_surfaces[i]._mass > 0.0) {
+                PowerCells::Surface S;
+                S._i = i;
+                S._area = _surfaces[i]._mass;
+                S._centroid = _surfaces[i].GetCentroid(GetSite(i));
+                S._secondMoment = _surfaces[i].GetCentralSecond();
+                out._surfaces.push_back(std::move(S));
+            }
+        }
         out._facets.clear();
         for (size_t k = 0; k < pieces.size();) {
             Moments m = pieces[k].second;
@@ -197,6 +217,7 @@ private:
     int                                   _n;
     const std::vector<double>&            _sites;
     std::vector<Moments>                  _cells;
+    std::vector<Moments>                  _surfaces;
     std::vector<std::pair<uint64_t, Moments>> _facets;  // pieces
 };
 

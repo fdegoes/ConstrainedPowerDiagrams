@@ -11,6 +11,8 @@
 //   box            2 d values (lower, upper corner); the unit square/cube by default
 //   domain         a 2D polygon instead of the box: 2 values per vertex of one
 //                  loop, possibly non-convex
+//   domainSizes    the number of vertices of each loop of "domain" (several loops:
+//                  an outer boundary and holes, even-odd rule; one loop by default)
 //   n              number of cells
 //   method m       voronoi | F | H | Halpha
 //                    voronoi  the power diagram of the sites with zero weights
@@ -217,8 +219,15 @@ main(int argc, char** argv)
     } else {
         std::vector<double> pts;
         std::vector<int> tris;
+        std::vector<int> sizes;
+        for (double v : records["domainSizes"]) {
+            sizes.push_back(int(v));
+        }
+        if (sizes.empty()) {
+            sizes.push_back(int(loop.size() / 2));
+        }
         if (dim != 2 or loop.size() < 6 or loop.size() % 2 != 0 or
-            not PP::Triangulate2D(loop, {int(loop.size() / 2)}, pts, tris, err) or
+            not PP::Triangulate2D(loop, sizes, pts, tris, err) or
             not PP::Domain::Make(2, pts, tris, domain, err)) {
             std::cerr << "domain: " << err << std::endl;
             return 2;

@@ -1,4 +1,5 @@
 #include "core/powerCells2D.h"
+#include "core/diskClip.h"
 #include "core/cellClip.h"
 #include "core/cellMoments.h"
 #include "core/domain.h"
@@ -219,11 +220,45 @@ _IntegrateCells(
     const _DomainTriangles& domain,
     int first,
     int last,
-    Accumulator& acc)
+    Accumulator& acc,
+    const std::vector<double>* ballWeights)
 {
     const int n = acc.GetNumSites();
+    std::vector<double> rel;
+    std::vector<int> labels;
+    std::vector<DiskClipSegment> segments;
     return _ForEachCell(pd, powerVertices, domain, first, last, [&](int i, const std::vector<std::vector<_Vertex>>& fragments) {
         const double* q = acc.GetSite(i);
+        if (ballWeights) {
+            // Free surface: each fragment clipped exactly by the disk of radius
+            // sqrt(lambda_i) about the site; the straight pieces keep their
+            // labels, and the arcs are the free surface of the cell.
+            const double lambda = (*ballWeights)[size_t(i)];
+            const double R = lambda > 0.0 ? std::sqrt(lambda) : 0.0;
+            for (const std::vector<_Vertex>& a : fragments) {
+                rel.resize(2 * a.size());
+                labels.resize(a.size());
+                for (size_t v = 0; v < a.size(); ++v) {
+                    MakeRelative(a[v]._x, q, 2, &rel[2 * v]);
+                    labels[v] = a[v]._label;
+                }
+                Moments m(2), arc(2);
+                ClipConvexPolygonByDisk(rel, labels, R, m, arc, segments);
+                acc.AddCellFragment(i, m);
+                acc.AddSurfacePiece(i, arc);
+                for (const DiskClipSegment& S : segments) {
+                    const int j = S._label;
+                    if (j <= i or j >= n) {
+                        continue;
+                    }
+                    const double* seg[2] = {S._a, S._b};
+                    Moments f(2);
+                    f.AddSimplex(seg, 2, std::sqrt(ComputeDistance2(S._a, S._b, 2)));
+                    acc.AddFacetPiece(i, j, f);
+                }
+            }
+            return;
+        }
         for (const std::vector<_Vertex>& a : fragments) {
             // Moments of the fragment about site i (fan triangles), and its
             // edges on bisectors of real neighbors.
@@ -367,7 +402,8 @@ ComputePowerCells2D(
     const std::vector<double>& sites,
     const PowerTriangulation& pd,
     bool parallel,
-    Accumulator& acc)
+    Accumulator& acc,
+    const std::vector<double>* ballWeights)
 {
     std::vector<double> powerVertices;
     if (not _ComputePowerVertices(pd, powerVertices)) {
@@ -375,7 +411,7 @@ ComputePowerCells2D(
     }
     const _DomainTriangles triangles(domain);
     return ForEachSiteChunk(acc.GetNumSites(), parallel, sites, 2, acc, [&](int first, int last, Accumulator& part) {
-        return _IntegrateCells(pd, powerVertices, triangles, first, last, part);
+        return _IntegrateCells(pd, powerVertices, triangles, first, last, part, ballWeights);
     });
 }
 

@@ -89,7 +89,7 @@ _PackInitial(const JointDual& dual, std::vector<double>& shifts, std::vector<dou
         shifts.assign(dual.GetDimension() * n, 0.0);
     }
     if (weights.size() != n) {
-        weights.assign(n, 0.0);
+        weights = GetDefaultWeights(dual.GetDomain(), dual.GetVolumes());
     }
     return dual.Pack(shifts, weights);
 }
@@ -844,7 +844,7 @@ VolumeSolver::Solve(
 
     const double D = domain.GetVolume();
     const double sum = std::accumulate(volumes.begin(), volumes.end(), 0.0);
-    if (std::fabs(sum - D) > 1e-6 * D) {
+    if (not domain.HasFreeSurface() and std::fabs(sum - D) > 1e-6 * D) {
         _AppendMessage(res._warning, "Target volumes do not sum to the domain volume; no exact solution exists.");
     }
     return res;

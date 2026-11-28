@@ -5,9 +5,9 @@
 \section{Bordered Newton Step}
 \label{sec:appendix-bordered}
 
-We detail next the Newton step of Algorithm~\ref{alg:flow-constrained-newton}, which solves \eqref{eq:flow-line-constraint} by maximizing $\jointdual$ subject to the linear constraints \subeqrange{eq:flow-line-constraint-trans}{d}.
+We detail next the Newton step of Algorithm~\ref{alg:flow-constrained-newton}, which solves \eqref{eq:flow-line-constraint} by maximizing $\jointdual$, or $\jointdual_\alpha$ for the implicit constrained integrator of \S\ref{sec:flow-implicit}, subject to the linear constraints \subeqrange{eq:flow-line-constraint-trans}{d}.
 % 
-We use the multipliers $\mathbf{z}$, the gradient $\gvec$, and the regularized negated Hessian $\Nmat$ of $\jointdual$ from \S\ref{sec:implementation}, and stack the constraint multipliers into $\smash{\boldsymbol{\nu} = 2\,(s, t_1, \dots, t_d, \{s_B\}_B) \in \R^{d+b}}$.
+We use the multipliers $\mathbf{z}$, the gradient $\gvec$, and the regularized negated Hessian $\Nmat$ of the maximized objective from \S\ref{sec:implementation}, and stack the constraint multipliers into $\smash{\boldsymbol{\nu} = 2\,(s, t_1, \dots, t_d, \{s_B\}_B) \in \R^{d+b}}$.
 We also write 
 the translation constraint \eqref{eq:flow-line-constraint-trans} along each axis $\mathbf{e}_j$ as the row $\smash{\mathbf{b}_j = (\{\pvol_i\,\mathbf{e}_j\}_i, 0)}$, the dilation constraint \eqref{eq:flow-line-constraint-dil} as the row $\smash{\mathbf{a} = (\{\pvol_i\,\dual^k_i\}_i, 0)}$, and the constraint \eqref{eq:flow-line-constraint-arm} of each branch as the row $\smash{\mathbf{c}_B}$ with entries $\smash{\pvol_i\,(\dual^k_i - \dual^k_{c_B})}$ on the shifts of the cells $\cell_i \!\in\! \branch_B$ of its branch, all with zero entries on the other shifts and on the weights.
 We then collect these $d \!+\! b$ rows into the auxiliary matrix

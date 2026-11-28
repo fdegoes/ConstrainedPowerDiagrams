@@ -80,6 +80,17 @@ public:
     const std::vector<double>& GetPoints() const
     { return _points; }
 
+    // Free surface: the fluid fills only part of the domain, and each power
+    // cell is clipped by the ball of radius sqrt(lambda_i) about its
+    // generator, with the air as a site of constant power distance 0
+    // (ComputePowerCells(); Levy et al. 2022). The prescribed volumes then sum
+    // to less than the domain volume.
+    void SetFreeSurface(bool on)
+    { _freeSurface = on; }
+
+    bool HasFreeSurface() const
+    { return _freeSurface; }
+
     // Simplicial mesh with adjacency, embedded in the lifted space of the
     // weighted sites (dimension d + 1, extra coordinate 0). For the core
     // library only (callers need the geogram headers).
@@ -106,6 +117,7 @@ private:
     double                                  _volume = 0.0;
     std::vector<double>                     _centroid;
     std::vector<double>                     _points;
+    bool                                    _freeSurface = false;
 };
 
 } // namespace PP

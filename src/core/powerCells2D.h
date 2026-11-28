@@ -25,12 +25,16 @@ struct PolyMesh;
 // sites with parallel. Requires a 2D domain. False if a cell is unbounded
 // or a power vertex is undefined (not expected: the sentinel sites of
 // LiftSites() bound every cell).
+// With ballWeights, each cell is also clipped exactly by the disk of radius
+// sqrt(ballWeights_i) about its site (free surface), whose arcs are added to
+// acc as surface pieces.
 bool ComputePowerCells2D(
     const Domain& domain,
     const std::vector<double>& sites,
     const PowerTriangulation& pd,
     bool parallel,
-    Accumulator& acc);
+    Accumulator& acc,
+    const std::vector<double>* ballWeights = nullptr);
 
 // Boundary loops of the cells of the regular triangulation pd of numSites
 // sites, clipped to the 2D domain, appended to out (see PolyMesh): one loop

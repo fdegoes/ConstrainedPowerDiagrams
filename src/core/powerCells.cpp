@@ -6,6 +6,8 @@
 #include "core/powerCells2D.h"
 #include "core/powerCells3D.h"
 
+#include <cmath>
+
 
 namespace PP
 {
@@ -18,6 +20,25 @@ namespace
 constexpr size_t _minParallelSites = 2000;
 
 } // namespace
+
+double
+GetIsolatedBallWeight(double volume, int dim)
+{
+    const double R = dim == 2 ? std::sqrt(volume / M_PI) : std::cbrt(3.0 * volume / (4.0 * M_PI));
+    return R * R;
+}
+
+std::vector<double>
+GetDefaultWeights(const Domain& domain, const std::vector<double>& volumes)
+{
+    std::vector<double> w(volumes.size(), 0.0);
+    if (domain.HasFreeSurface()) {
+        for (size_t i = 0; i < volumes.size(); ++i) {
+            w[i] = GetIsolatedBallWeight(volumes[i], domain.GetDimension());
+        }
+    }
+    return w;
+}
 
 int
 PowerCells::GetNumEmptyCells() const
@@ -54,12 +75,12 @@ ComputePowerCells(
     Accumulator acc(dim, sites);
     const bool parallel = weights.size() >= _minParallelSites;
     if (dim == 2) {
-        if (not ComputePowerCells2D(domain, sites, pd, parallel, acc)) {
+        if (not ComputePowerCells2D(domain, sites, pd, parallel, acc, domain.HasFreeSurface() ? &weights : nullptr)) {
             err = "The power cells could not be built (unbounded cell, or undefined power vertex of nearly collinear sites).";
             return false;
         }
     } else {
-        ComputePowerCells3D(domain, sites, pd, parallel, acc);
+        ComputePowerCells3D(domain, sites, pd, parallel, acc, domain.HasFreeSurface() ? &weights : nullptr);
     }
     acc.Fill(out);
     return true;
