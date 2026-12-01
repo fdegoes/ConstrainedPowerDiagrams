@@ -69,20 +69,19 @@ The optimal value of \eqref{eq:joint-lagrangian} defines the \emph{dual objectiv
 \end{equation}
 The constrained problem in \eqref{eq:joint-constrained} thus becomes the {unconstrained} maximization of $\jointdual$ over the space of power diagrams, parametrized by both the shifts $\shift$ and the weights $\weight$.
 
-\revnote{New paragraph (2026-11-28): the sites do not affect the solution of the joint problem.}
+\revnote{Paragraph revised (2026-11-28): the joint dual in the generators and their power weights.}
 The sites $\qq$, however, play no role in the solution of this maximization.
-We write the multipliers in terms of the generators $\dual_i$ and of $\smash{\mu_i = \combweight_i - \norm{\dual_i}^2}$, which, by \eqref{eq:shifted-site}, is the affine change of variables $\smash{\mu_i = \weight_i - 2\,\shift_i\tr \tcentroid_i - \norm{\qq_i}^2}$.
-Expanding the power distance in \eqref{eq:joint-dual} then yields
+Writing the multipliers in terms of the generators $\dual$ and their power weights $\combweight$ of \eqref{eq:shifted-site}, the constraint term $\smash{\sum_i \pvol_i \weight_i}$ of \eqref{eq:joint-dual} becomes $\smash{\sum_i \pvol_i (\combweight_i - \norm{\dual_i - \tcentroid_i}^2 + \norm{\qq_i - \tcentroid_i}^2)}$, so that
 \begin{equation}
-  \begin{aligned}
-    \jointdual(\shift, \weight)
-      = {} & \int_\domain \min_i \bigl( \norm{\xx}^2 - 2\,\xx\tr \dual_i - \mu_i \bigr) \, d\xx + \sum\nolimits_i \pvol_i\,\mu_i + 2 \sum\nolimits_i \pvol_i\,\dual_i\tr \tcentroid_i \\
-      & + \sum\nolimits_i \pvol_i \bigl( \norm{\qq_i - \tcentroid_i}^2 - \norm{\tcentroid_i}^2 \bigr) ,
-  \end{aligned}
+  \jointdual(\shift, \weight)
+    = \energy(\dual, \combweight) + \sum\nolimits_i \pvol_i\,\combweight_i
+      - \sum\nolimits_i \pvol_i \norm{\dual_i - \tcentroid_i}^2
+      + \sum\nolimits_i \pvol_i \norm{\qq_i - \tcentroid_i}^2 ,
   \label{eq:joint-dual-generators}
 \end{equation}
-whose last sum does not depend on the multipliers.
+\ie the volume dual \eqref{eq:volume-dual} of the generators, minus the squared distance from the generators to the targets, plus a constant.
 The maximizing generators, and thus the power diagram, are therefore the same for every choice of sites, which only set the reference from which the shifts $\smash{\shift_i = \dual_i - \qq_i}$ are measured, and, in practice, the starting point of Newton's method at zero shifts.
+Note that \eqref{eq:joint-dual-generators} hides the concavity of $\jointdual$, since $\combweight$ depends quadratically on the shifts; the concave variables remain the shifts and weights.
 
 As detailed in Appendix~\ref{sec:appendix-joint}, the gradient of $\jointdual$ stacks the centroid and volume residuals
 \begin{subequations}

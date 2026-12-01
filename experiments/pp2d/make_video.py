@@ -5,9 +5,7 @@ Each run gets a column: on top the whole domain, below a zoom that follows the p
 that comes closest over the run (found by scanning all frames), so the approach of the merging pair is
 visible. The power cells (generators q + u, power weights w + |u|^2) are outlined, the particles q drawn
 in black and the generators in red; the tracked pair is circled in orange. A run that stopped early
-keeps its last frame, marked "stopped". For the midpoint runs (midpoint-inf) the frames hold the
-endpoint particles q^{k+1} with the diagram of the midpoint, so the particles are not at the cell
-centroids there.
+keeps its last frame, marked "stopped".
 
 Usage:
   external/bourne/.venv/bin/python experiments/pp2d/make_video.py --out video.mp4

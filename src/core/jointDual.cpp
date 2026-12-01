@@ -89,13 +89,6 @@ JointDual::GetValue(const Vector& z, const ShiftedDiagram& diagram) const
             h -= _volumes[i] * u2 / _alpha;
         }
     }
-    if (HasShifts() and not _linearTerm.empty()) {
-        for (int i = 0; i < GetNumSites(); ++i) {
-            for (int k = 0; k < _dim; ++k) {
-                h += 2.0 * _volumes[i] * z[GetStride() * i + k] * _linearTerm[_dim * i + k];
-            }
-        }
-    }
     return h;
 }
 
@@ -118,9 +111,6 @@ JointDual::GetGradient(const Vector& z, const ShiftedDiagram& diagram, Vector& g
             double gk = 2.0 * V * (_targets[_dim * i + k] - c[k]);
             if (soft) {
                 gk -= 2.0 / _alpha * _volumes[i] * z[GetStride() * i + k];
-            }
-            if (not _linearTerm.empty()) {
-                gk += 2.0 * _volumes[i] * _linearTerm[_dim * i + k];
             }
             g[GetStride() * i + k] = gk;
         }

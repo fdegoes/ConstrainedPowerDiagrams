@@ -5,15 +5,12 @@
 //
 //   runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir> [options]
 //
-// The options are listed by _Usage(): those of the integrators of latex/flow.tex, sec:flow
-// (selected as below), then the experimental ones of the investigations dropped from the paper.
-//   constrained (5.2)          --integrator constrained --epsdt C
-//   implicit constrained (5.3) --integrator constrained --theta 0.25 --epsdt C
-//   implicit projection (5.4)  --integrator softened --implicit-euler --alpha inf --epsdt C
-//   penalty-based (5.5)        --integrator softened --alpha A --epsdt C [--midpoint]
-//   Gallouet & Merigot         --integrator gm --epsdt C
-//   Power Particles            --integrator powerparticles [--sigma S]
-// --epsdt C sets the time scale eps = C dt (the stiffness kappa = 1 / eps^2) from the dt of param.
+// The options are listed by _Usage(). The integrators of latex/flow.tex, sec:flow:
+//   softened (sec:flow-penalty)  --integrator softened --alpha A --epsdt C
+//   Gallouet & Merigot           --integrator gm --epsdt C
+//   Power Particles              --integrator powerparticles [--sigma S]
+// --epsdt C sets the time scale eps = C dt (the stiffness kappa = 1 / eps^2) from the dt of param;
+// --stiffness k sets kappa directly (not both).
 //
 // Inputs (the formats of the 2015 code, pp2/SimIO.cpp, ParticlesIO.cpp,
 // Polygon.cpp):
@@ -25,7 +22,7 @@
 //   .dat    a header value, then "x y vx vy w p density" per particle; the
 //           target volumes are the cell volumes of the loaded weights
 //   param   "key: value" lines; used: dt, cfl, gravity (pointing down -y),
-//           cap_tol, cap_max_iters. viscosity (see notes/viscosity.md),
+//           cap_tol, cap_max_iters. viscosity,
 //           buoyancy, stiffness, reseed and solids are not supported
 //           (warning if nonzero).
 //
@@ -43,15 +40,21 @@
 #include "core/cellClip.h"
 #include "core/domain.h"
 #include "core/geogramContext.h"
+#include "core/gmIntegrator.h"
 #include "core/integrator.h"
 #include "core/shiftedDiagram.h"
+#include "core/softenedIntegrator.h"
 #include "core/sparseCholesky.h"
 #include "core/triangulate2D.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -74,6 +77,41 @@ struct Params
     int    _capIterations = 2;
     std::map<std::string, std::string> _ignored;  // unsupported keys with nonzero values
 };
+
+// The whole string as a number: false for trailing characters (e.g. "np.float64(1)"), overflow
+// and NaN; infinities only if allowInf.
+bool
+_ParseDouble(const std::string& s, double& x, bool allowInf = false)
+{
+    if (s.empty()) {
+        return false;
+    }
+    char* end = nullptr;
+    errno = 0;
+    const double v = std::strtod(s.c_str(), &end);
+    if (end != s.c_str() + s.size() or errno == ERANGE or std::isnan(v) or (std::isinf(v) and not allowInf)) {
+        return false;
+    }
+    x = v;
+    return true;
+}
+
+// The whole string as an int (no "1e3" or "2.5").
+bool
+_ParseInt(const std::string& s, int& x)
+{
+    if (s.empty()) {
+        return false;
+    }
+    char* end = nullptr;
+    errno = 0;
+    const long v = std::strtol(s.c_str(), &end, 10);
+    if (end != s.c_str() + s.size() or errno == ERANGE or v < INT_MIN or v > INT_MAX) {
+        return false;
+    }
+    x = int(v);
+    return true;
+}
 
 bool
 _ReadLine(const std::string& path, std::vector<double>& loop, std::string& err)
@@ -243,26 +281,40 @@ _ReadParams(const std::string& path, Params& p, std::string& err)
         if (not (s >> key >> value)) {
             continue;
         }
-        if (key == "dt:") {
-            p._dt = std::stod(value);
-        } else if (key == "cfl:") {
-            p._cfl = std::stod(value);
-        } else if (key == "gravity:") {
-            p._gravity = std::stod(value);
-        } else if (key == "cap_tol:") {
-            p._capTolerance = std::stod(value);
-        } else if (key == "cap_max_iters:") {
-            p._capIterations = std::stoi(value);
-        } else if (key == "viscosity:" or key == "buoyancy:" or key == "stiffness:" or key == "diffusion:" or
-                   key == "source_rate:") {
-            if (std::stod(value) != 0.0) {
-                p._ignored[key] = value;
-            }
-        } else if (key == "reseed:") {
-            if (std::stoi(value) >= 0) {
-                p._ignored[key] = value;
-            }
+        double x = 0.0;
+        int n = 0;
+        const bool known = key == "dt:" or key == "cfl:" or key == "gravity:" or key == "cap_tol:" or
+                           key == "cap_max_iters:" or key == "viscosity:" or key == "buoyancy:" or
+                           key == "stiffness:" or key == "diffusion:" or key == "source_rate:" or key == "reseed:";
+        if (not known) {
+            continue;
         }
+        const bool isInt = key == "cap_max_iters:" or key == "reseed:";
+        if (isInt ? not _ParseInt(value, n) : not _ParseDouble(value, x)) {
+            err = path + ": invalid value for " + key + " " + value;
+            return false;
+        }
+        if (key == "dt:") {
+            p._dt = x;
+        } else if (key == "cfl:") {
+            p._cfl = x;
+        } else if (key == "gravity:") {
+            p._gravity = x;
+        } else if (key == "cap_tol:") {
+            p._capTolerance = x;
+        } else if (key == "cap_max_iters:") {
+            p._capIterations = n;
+        } else if (key == "reseed:") {
+            if (n >= 0) {
+                p._ignored[key] = value;
+            }
+        } else if (x != 0.0) {
+            p._ignored[key] = value;
+        }
+    }
+    if (not (p._dt > 0.0) or not (p._cfl > 0.0)) {
+        err = path + ": dt and cfl must be positive";
+        return false;
     }
     return true;
 }
@@ -273,6 +325,7 @@ _WriteFrame(const std::string& path, const ParticleState& s, const std::vector<d
 {
     std::FILE* f = std::fopen(path.c_str(), "w");
     if (not f) {
+        std::cerr << "warning: cannot write " << path << std::endl;
         return;
     }
     std::fprintf(f, "x,y,vx,vy,ux,uy,w,p,volume,cx,cy,cellVolume\n");
@@ -292,16 +345,14 @@ int
 _Usage()
 {
     std::cerr << "usage: runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir>\n"
-                 "  run:        [--frames N] [--every K] [--threads N] [--retry N] [--no-csv] [--no-energy] [--log]\n"
-                 "              [--free-surface]\n"
-                 "  integrator: [--integrator powerparticles|constrained|softened|gm]\n"
-                 "              [--epsdt C | --stiffness k] [--alpha A] [--theta T] [--rho R] [--midpoint] [--implicit-euler] [--sigma S]\n"
-                 "  solver:     [--maxiter N] [--volumetol T] [--lloydtol T] [--lloyditers N] [--stretchlimit S] [--pairreg R]\n"
-                 "  experimental (dropped from the paper):\n"
-                 "              [--start zero|current|advected] [--shake-prediction dilation|force] [--velocity-projection none|initial|every]\n"
-                 "              [--potential quantization|volume|softened] [--sites particles|prediction] [--form prediction]\n"
-                 "              [--correction shake|projection|symmetric|nearest] [--projalpha A] [--projlloyd B]\n"
-                 "              [--projforce dilation|quantization] [--centroidal-frames] [--reverse-at N]"
+                 "  measure:    [--f-residual]  (F-diagram centroid residual of the frames in out_dir, no run)\n"
+                 "  run:        [--frames N] [--every K] [--csv-every K] [--threads N] [--retry N] [--no-csv] [--no-energy] [--log]\n"
+                 "              [--free-surface] [--reverse-at N]\n"
+                 "  integrator: [--integrator powerparticles|softened|gm]\n"
+                 "              [--epsdt C | --stiffness k] [--alpha A] [--sigma S] [--remap] [--gadiagram] [--fdiagram] [--accept-capped]\n"
+                 "  solver:     [--maxiter N] [--volumetol T] [--shifttol T] [--gastart fstart|prevdiagram|prevshift|zeroshift] [--lloydtol T] [--lloyditers N] [--stretchlimit S] [--pairreg R]\n"
+                 "  --retry halves a failed step; it only helps Power Particles, since the solves of the softened\n"
+                 "  and GM steps are at the positions q^k and do not depend on dt."
               << std::endl;
     return 2;
 }
@@ -309,7 +360,7 @@ _Usage()
 } // namespace
 
 int
-main(int argc, char** argv)
+_Main(int argc, char** argv)
 {
     if (argc < 5) {
         return _Usage();
@@ -317,11 +368,15 @@ main(int argc, char** argv)
     const std::string linePath = argv[1], particlesPath = argv[2], paramPath = argv[3], out = argv[4];
     std::string kindName = "powerparticles";
     int frames = 100, every = 1, retries = 0;
-    bool centroidalFrames = false;
+    int csvEvery = 1;  // frame CSVs at every csvEvery-th frame (energy.csv keeps every frame)
     int reverseAt = 0;
     double epsdt = 0.0;
+    double alphaMultiple = 0.0;  // alpha = alphaMultiple times the practical estimate at frame 0 (0: --alpha)
+    bool hasEpsdt = false, hasStiffness = false;
     bool freeSurface = false;
     bool writeFrames = true, writeEnergy = true;
+    bool fResidual = false;
+    double shiftTolerance = 0.0;  // > 0: --shifttol, applied after --volumetol
     PP::IntegratorOptions options;
     Integrator::Parameters params;
     for (int k = 5; k < argc; ++k) {
@@ -332,14 +387,6 @@ main(int argc, char** argv)
         }
         if (a == "--no-energy") {
             writeEnergy = false;
-            options._measureStartEnergy = false;  // no diagnostic solve at the start of each step
-            continue;
-        }
-        if (a == "--centroidal-frames") {
-            // After every step, project the particles onto the realizable centroids: the constrained
-            // correction (eq:flow-line-constraint) with no potential and zero velocity, along the
-            // scaled normals of the current diagram; the integrator's velocities are kept.
-            centroidalFrames = true;
             continue;
         }
         if (a == "--free-surface") {
@@ -347,15 +394,32 @@ main(int argc, char** argv)
             freeSurface = true;
             continue;
         }
-        if (a == "--midpoint") {
-            // Softened: the implicit midpoint rule (IntegratorOptions::_softenedMidpoint).
-            options._softenedMidpoint = true;
+        if (a == "--remap") {
+            // Power Particles: remap the velocities to the moved sites (IntegratorOptions::_remapVelocities).
+            options._remapVelocities = true;
             continue;
         }
-        if (a == "--implicit-euler") {
-            // Softened: the backward Euler step (IntegratorOptions::_softenedImplicitEuler); with
-            // --alpha inf, the constrained potential.
-            options._softenedImplicitEuler = true;
+        if (a == "--fdiagram") {
+            // Power Particles: the diagram of each step is argmax F at the sites, solved to --volumetol
+            // (IntegratorOptions::_fDiagram); with --gadiagram, G_alpha replaces F.
+            options._fDiagram = true;
+            continue;
+        }
+        if (a == "--accept-capped") {
+            // Power Particles with --fdiagram: keep the diagram of a solve stopped by --maxiter
+            // (IntegratorOptions::_acceptCapped).
+            options._acceptCapped = true;
+            continue;
+        }
+        if (a == "--gadiagram") {
+            // Power Particles: the diagram of each step is the maximizer of G_alpha (IntegratorOptions::_gaDiagram).
+            options._gaDiagram = true;
+            continue;
+        }
+        if (a == "--f-residual") {
+            // Post-processing of the frames in out_dir: the centroid residual of the diagram of F
+            // (the volume solve) at the positions of each frame, written to out_dir/f_residual.csv.
+            fResidual = true;
             continue;
         }
         if (a == "--log") {
@@ -366,14 +430,18 @@ main(int argc, char** argv)
             return _Usage();
         }
         const std::string v = argv[++k];
+        bool ok = true;
+        int n = 0;
+        double x = 0.0;
         if (a == "--integrator") {
             kindName = v;
         } else if (a == "--frames") {
-            frames = std::stoi(v);
+            ok = _ParseInt(v, frames) and frames >= 0;
         } else if (a == "--threads") {
             // 1: single-threaded and reproducible: the cell clipping, and the threads of the
             // linear algebra (Accelerate on macOS, the BLAS of CHOLMOD), set before their first use.
-            const int threads = std::max(1, std::stoi(v));
+            ok = _ParseInt(v, n);
+            const int threads = std::max(1, n);
             PP::SetMaxThreads(threads);
             PP::SetGeogramMultithreading(threads > 1);
             PP::SetSparseCholeskySimplicial(threads == 1);
@@ -382,116 +450,70 @@ main(int argc, char** argv)
             setenv("OMP_NUM_THREADS", t.c_str(), 1);
             setenv("OPENBLAS_NUM_THREADS", t.c_str(), 1);
         } else if (a == "--retry") {
-            retries = std::max(0, std::stoi(v));  // halvings of a failed step before giving up
+            ok = _ParseInt(v, n);
+            retries = std::max(0, n);  // halvings of a failed step before giving up
         } else if (a == "--every") {
-            every = std::max(1, std::stoi(v));
+            ok = _ParseInt(v, n);
+            every = std::max(1, n);
+        } else if (a == "--csv-every") {
+            ok = _ParseInt(v, n);
+            csvEvery = std::max(1, n);
         } else if (a == "--alpha") {
-            options._alpha = std::stod(v);
+            ok = _ParseDouble(v, options._alpha) and options._alpha > 0.0;
+        } else if (a == "--alphamult") {
+            ok = _ParseDouble(v, alphaMultiple) and alphaMultiple > 0.0;
         } else if (a == "--stiffness") {
-            options._stiffness = std::stod(v);
-            epsdt = 0.0;
+            ok = _ParseDouble(v, options._stiffness) and options._stiffness >= 0.0;
+            hasStiffness = true;
         } else if (a == "--epsdt") {
-            epsdt = std::stod(v);  // eps = epsdt * dt, i.e. kappa = 1 / (epsdt dt)^2, set once dt is read
+            ok = _ParseDouble(v, epsdt) and epsdt > 0.0;  // eps = epsdt * dt, i.e. kappa = 1 / (epsdt dt)^2
+            hasEpsdt = true;
         } else if (a == "--sigma") {
-            options._centroidBlend = std::stod(v);  // Power Particles: fraction of the move to the centroids
-        } else if (a == "--start") {
-            // Constrained: the start of the bordered solve, "zero", "current" or "advected".
-            const std::map<std::string, PP::IntegratorOptions::ConstrainedStart> starts = {
-                {"zero", PP::IntegratorOptions::ConstrainedStart::Zero},
-                {"current", PP::IntegratorOptions::ConstrainedStart::Current},
-                {"advected", PP::IntegratorOptions::ConstrainedStart::Advected},
-            };
-            if (not starts.count(v)) {
-                return _Usage();
-            }
-            options._constrainedStart = starts.at(v);
-        } else if (a == "--shake-prediction") {
-            // Constrained (experimental): "force" (q + dt v + kappa dt^2 (q - p), the default) or "dilation" (eq:flow-shake-step-pred).
-            if (v != "dilation" and v != "force") {
-                return _Usage();
-            }
-            options._shakeForcePrediction = (v == "force");
+            ok = _ParseDouble(v, options._centroidBlend);  // Power Particles: fraction of the move to the centroids
         } else if (a == "--maxiter") {
-            params._solver._maxIterations = std::stoi(v);
+            ok = _ParseInt(v, params._solver._maxIterations) and params._solver._maxIterations > 0;
         } else if (a == "--lloydtol") {
-            params._lloydTolerance = std::stod(v);
+            ok = _ParseDouble(v, params._lloydTolerance) and params._lloydTolerance > 0.0;
         } else if (a == "--lloyditers") {
-            params._lloydMaxIterations = std::stoi(v);
-        } else if (a == "--velocity-projection") {
-            // Constrained: none (SHAKE), initial (the initial velocities only), every (RATTLE).
-            const std::map<std::string, PP::IntegratorOptions::VelocityProjection> modes = {
-                {"none", PP::IntegratorOptions::VelocityProjection::None},
-                {"initial", PP::IntegratorOptions::VelocityProjection::Initial},
-                {"every", PP::IntegratorOptions::VelocityProjection::EveryStep},
-            };
-            if (not modes.count(v)) {
-                return _Usage();
-            }
-            options._velocityProjection = modes.at(v);
-        } else if (a == "--potential") {
-            // Constrained: quantization (latex/flow.tex) or volume (the force kappa (c0 - q)).
-            if (v == "quantization") {
-                options._constrainedPotential = PP::IntegratorOptions::ConstrainedPotential::Quantization;
-            } else if (v == "volume") {
-                options._constrainedPotential = PP::IntegratorOptions::ConstrainedPotential::Volume;
-            } else if (v == "softened") {
-                options._constrainedPotential = PP::IntegratorOptions::ConstrainedPotential::Softened;
-            } else {
-                return _Usage();
-            }
-        } else if (a == "--form") {
-            // Constrained: "prediction", the correction with sites and targets at q^k + dt v^k.
-            options._predictionForm = (v == "prediction");
-        } else if (a == "--correction") {
-            // Constrained: "shake" (eq:flow-shake-step-corr), "projection" (Proj_C of the prediction) or
-            // "symmetric" (the reversible projection along n^{k-1} + n^{k+1}) or "nearest" (SHAKE when
-            // its line meets C, else the point of C closest to the line).
-            if (v == "shake") {
-                options._correction = PP::IntegratorOptions::ConstrainedCorrection::Shake;
-            } else if (v == "projection") {
-                options._correction = PP::IntegratorOptions::ConstrainedCorrection::Projection;
-            } else if (v == "symmetric") {
-                options._correction = PP::IntegratorOptions::ConstrainedCorrection::Symmetric;
-            } else if (v == "nearest") {
-                options._correction = PP::IntegratorOptions::ConstrainedCorrection::Nearest;
-            } else {
-                return _Usage();
-            }
+            ok = _ParseInt(v, params._lloydMaxIterations) and params._lloydMaxIterations >= 0;
         } else if (a == "--reverse-at") {
-            reverseAt = std::stoi(v);  // reverse the motion after this frame (one step per frame), report the return error
-        } else if (a == "--projforce") {
-            // Constrained projections: the force of the prediction, "dilation" (kappa q) or "quantization" (kappa (q - phat)).
-            if (v == "dilation") {
-                options._projectionForce = PP::IntegratorOptions::ProjectionForce::Dilation;
-            } else if (v == "quantization") {
-                options._projectionForce = PP::IntegratorOptions::ProjectionForce::Quantization;
-            } else {
-                return _Usage();
-            }
-        } else if (a == "--projlloyd") {
-            options._projectionLloyd = std::stod(v);  // constrained projections: fraction of a Lloyd step after each step
-        } else if (a == "--projalpha") {
-            options._projectionAlpha = std::stod(v);  // constrained projections: alpha of G_alpha (0: 1 / (kappa dt^2))
-        } else if (a == "--sites") {
-            // Constrained: the sites of the correction, "particles" (default) or "prediction".
-            options._sitesAtPrediction = (v == "prediction");
-        } else if (a == "--rho") {
-            options._generalizedAlphaRho = std::stod(v);  // constrained: generalized-alpha spectral radius
-        } else if (a == "--theta") {
-            options._newmarkTheta = std::stod(v);  // constrained: weight of the force at the new step
+            ok = _ParseInt(v, reverseAt);  // reverse the motion after this frame, report the return error
         } else if (a == "--stretchlimit") {
-            params._solver._stretchLimit = std::stod(v);  // 0 disables the fraction-to-the-boundary rule
+            ok = _ParseDouble(v, params._solver._stretchLimit);  // 0 disables the fraction-to-the-boundary rule
         } else if (a == "--pairreg") {
-            params._solver._pairRegularizationRadius = std::stod(v);  // 0 disables the pair regularization
+            ok = _ParseDouble(v, params._solver._pairRegularizationRadius);  // 0 disables the pair regularization
+        } else if (a == "--shifttol") {
+            ok = _ParseDouble(v, shiftTolerance) and shiftTolerance > 0.0;  // the centroid tolerance alone
+        } else if (a == "--gastart") {
+            // GMa: start of the G_alpha solve of each step (IntegratorOptions::GaStart).
+            using S = PP::IntegratorOptions::GaStart;
+            const std::map<std::string, S> starts = {{"fstart", S::FStart}, {"prevdiagram", S::PrevDiagram},
+                                                     {"prevshift", S::PrevShift}, {"zeroshift", S::ZeroShift}};
+            ok = starts.count(v) > 0;
+            if (ok) {
+                options._gaStart = starts.at(v);
+            }
         } else if (a == "--volumetol") {
-            params._solver._volumeTolerance = params._solver._shiftTolerance = std::stod(v);
+            ok = _ParseDouble(v, x) and x > 0.0;
+            params._solver._volumeTolerance = params._solver._shiftTolerance = x;
         } else {
+            std::cerr << "unknown option " << a << std::endl;
+            return _Usage();
+        }
+        if (not ok) {
+            std::cerr << "invalid value for " << a << ": " << v << std::endl;
             return _Usage();
         }
     }
+    if (shiftTolerance > 0.0) {
+        params._solver._shiftTolerance = shiftTolerance;
+    }
+    if (hasEpsdt and hasStiffness) {
+        std::cerr << "give either --epsdt or --stiffness, not both" << std::endl;
+        return _Usage();
+    }
     const std::map<std::string, PP::IntegratorKind> kinds = {
         {"powerparticles", PP::IntegratorKind::PowerParticles},
-        {"constrained", PP::IntegratorKind::Constrained},
         {"softened", PP::IntegratorKind::Softened},
         {"gm", PP::IntegratorKind::GM},
     };
@@ -509,7 +531,7 @@ main(int argc, char** argv)
     for (const auto& kv : pp._ignored) {
         std::cerr << "warning: " << kv.first << " " << kv.second << " is not supported and ignored" << std::endl;
     }
-    if (epsdt > 0.0) {
+    if (hasEpsdt) {
         options._stiffness = 1.0 / (epsdt * pp._dt * epsdt * pp._dt);
     }
     std::vector<double> triPts;
@@ -571,16 +593,83 @@ main(int argc, char** argv)
         }
     }
 
+    if (fResidual) {
+        // R_F = sum_i Vbar_i |c_i - q_i|^2 with c the centroids of argmax F at the positions q of
+        // each frame, as Integrator::_CentroidResidual for GM.
+        std::vector<std::string> paths;
+        for (const auto& e : std::filesystem::directory_iterator(out)) {
+            const std::string n = e.path().filename().string();
+            if (n.rfind("frame_", 0) == 0 and n.size() > 4 and n.substr(n.size() - 4) == ".csv") {
+                paths.push_back(e.path().string());
+            }
+        }
+        std::sort(paths.begin(), paths.end());
+        std::FILE* f = std::fopen((out + "/f_residual.csv").c_str(), "w");
+        if (not f) {
+            std::cerr << "cannot write " << out << "/f_residual.csv" << std::endl;
+            return 2;
+        }
+        std::fprintf(f, "frame,residualF,maxGapF\n");
+        PP::VolumeSolver solver(params._solver);
+        std::vector<double> weights;
+        for (const std::string& path : paths) {
+            std::ifstream in(path);
+            std::string line;
+            std::getline(in, line);
+            std::vector<double> q;
+            while (std::getline(in, line)) {
+                std::stringstream ss(line);
+                std::string x, y;
+                std::getline(ss, x, ',');
+                std::getline(ss, y, ',');
+                q.push_back(std::stod(x));
+                q.push_back(std::stod(y));
+            }
+            if (q.size() != 2 * volumes.size()) {
+                std::cerr << path << ": " << q.size() / 2 << " particles, expected " << volumes.size() << std::endl;
+                return 2;
+            }
+            PP::DualSolver::Result res = solver.Solve(domain, q, volumes, weights);
+            if (not res.HasConverged()) {
+                weights.clear();
+                res = solver.Solve(domain, q, volumes, weights);
+            }
+            const int frame = std::stoi(path.substr(path.size() - 8, 4));
+            if (not res.HasConverged()) {
+                std::fprintf(f, "%d,nan,nan\n", frame);
+                continue;
+            }
+            double residual = 0.0, gap = 0.0;
+            for (size_t i = 0; i < volumes.size(); ++i) {
+                const double* c = res._diagram.GetCentroid(int(i));
+                const double d2 = (c[0] - q[2 * i]) * (c[0] - q[2 * i]) + (c[1] - q[2 * i + 1]) * (c[1] - q[2 * i + 1]);
+                residual += volumes[i] * d2;
+                gap = std::max(gap, std::sqrt(d2));
+            }
+            std::fprintf(f, "%d,%.17g,%.6g\n", frame, residual, gap);
+        }
+        std::fclose(f);
+        return 0;
+    }
     params._gravity = {0.0, -pp._gravity};
     options._weightIterations = pp._capIterations;
+    // The practical stiffness of eq:regularized-practical at frame 0 (the loaded positions, with the sites
+    // as the targets), times --alphamult.
+    double practicalAlpha = 0.0;
+    if (alphaMultiple > 0.0) {
+        if (not PP::PracticalAlpha(domain, state._positions, state._positions, volumes, practicalAlpha, err)) {
+            std::cerr << err << std::endl;
+            return 2;
+        }
+        options._alpha = alphaMultiple * practicalAlpha;
+    }
     options._weightTolerance = pp._capTolerance;
     const auto integrator = PP::MakeIntegrator(kinds.at(kindName), domain, volumes, params, options);
-    PP::IntegratorOptions projectionOptions;
-    projectionOptions._stiffness = 0.0;
-    const auto projector = PP::MakeIntegrator(PP::IntegratorKind::Constrained, domain, volumes, params, projectionOptions);
 
-    if (std::system(("mkdir -p '" + out + "'").c_str()) != 0) {
-        std::cerr << "cannot create " << out << std::endl;
+    std::error_code ec;
+    std::filesystem::create_directories(out, ec);
+    if (ec) {
+        std::cerr << "cannot create " << out << ": " << ec.message() << std::endl;
         return 2;
     }
     {
@@ -588,14 +677,13 @@ main(int argc, char** argv)
         run << "domain " << linePath << "\nparticles " << particlesPath << "\nparams " << paramPath
             << "\nintegrator " << integrator->GetName() << "\nparticles_count " << volumes.size() << "\ndt " << pp._dt
             << "\ncfl " << pp._cfl << "\ngravity " << pp._gravity << "\ncap_tol " << pp._capTolerance
-            << "\ncap_max_iters " << pp._capIterations << "\nalpha " << options._alpha << "\nstiffness "
+            << "\ncap_max_iters " << pp._capIterations << "\nalpha " << options._alpha << "\npractical_alpha " << practicalAlpha << "\nalpha_multiple "
+            << alphaMultiple << "\nstiffness "
             << options._stiffness << "\neps " << (options._stiffness > 0.0 ? 1.0 / std::sqrt(options._stiffness) : 0.0)
             << "\neps_over_dt " << (options._stiffness > 0.0 ? 1.0 / (std::sqrt(options._stiffness) * pp._dt) : 0.0)
-            << "\nfree_surface " << (domain.HasFreeSurface() ? "yes" : "no") << "\nsigma " << options._centroidBlend << "\ntheta " << options._newmarkTheta << "\nrho " << options._generalizedAlphaRho << "\nmidpoint "
-            << (options._softenedMidpoint ? "yes" : "no") << "\nimplicit_euler "
-            << (options._softenedImplicitEuler ? "yes" : "no") << "\ncorrection " << int(options._correction)
-            << "\npotential " << int(options._constrainedPotential) << "\nconstrained_start " << int(options._constrainedStart) << "\nshake_prediction "
-            << (options._shakeForcePrediction ? "force" : "dilation") << "\nframes " << frames << "\nevery " << every << "\nframe_csv "
+            << "\nfree_surface " << (domain.HasFreeSurface() ? "yes" : "no") << "\nsigma " << options._centroidBlend << "\nremap " << (options._remapVelocities ? "yes" : "no")
+            << "\ngadiagram " << (options._gaDiagram ? "yes" : "no")
+            << "\nframes " << frames << "\nevery " << every << "\nframe_csv "
             << (writeFrames ? "yes" : "no") << "\nenergy_csv " << (writeEnergy ? "yes" : "no") << "\n";
     }
 
@@ -631,7 +719,7 @@ main(int argc, char** argv)
         if (not energy) {
             return;
         }
-        std::fprintf(energy, "%s,%d,%d,%d,%.6g,%.6g,%d\n", measures.GetCSVRow(t).c_str(), frame, substeps,
+        std::fprintf(energy, "%s,%d,%d,%d,%.6g,%.6g,%d\n", measures.GetCSVRow(t, 2).c_str(), frame, substeps,
                      iterations, res._maxVolumeError, res._maxCentroidGap, res._numProjected);
         std::fflush(energy);
     };
@@ -649,72 +737,79 @@ main(int argc, char** argv)
         Integrator::Result _res;
     } pending;
     char name[64];
-    // With --centroidal-frames, the frames show the projected diagram (its generators and weights,
-    // whose centroids are the particles) with the integrator's velocities.
-    ParticleState shown;
-    Integrator::Result shownResult;
-    bool haveShown = false;
     auto writeFrame = [&](int frame) {
-        if (writeFrames) {
+        if (writeFrames and frame % csvEvery == 0) {
             std::snprintf(name, sizeof(name), "/frame_%04d.csv", frame);
-            _WriteFrame(out + name, haveShown ? shown : state, volumes, haveShown ? shownResult : r);
+            _WriteFrame(out + name, state, volumes, r);
         }
     };
+    // The row of the pending frame, measured with one solve, when no step follows it.
+    auto flushPending = [&]() {
+        if (not pending._active) {
+            return;
+        }
+        PP::FlowMeasures last;
+        std::string merr;
+        if (integrator->Measure(state, last, merr)) {
+            log(pending._frame, pending._t, pending._substeps, pending._iterations, pending._res, last);
+        } else {
+            std::cerr << "measure of frame " << pending._frame << " failed: " << merr << std::endl;
+        }
+        pending._active = false;
+    };
+    // Substeps of one advance of dt beyond which the run stops (velocities blowing up).
+    const int maxSubsteps = 10000;
     writeFrame(0);
     log(0, 0.0, 0, 0, r, r._measures);
     const std::vector<double> startPositions = state._positions;
 
+    // Wall time per frame: the whole steps and, for Power Particles, their diagram solves.
+    std::FILE* timing = std::fopen((out + "/timing.csv").c_str(), "w");
+    if (timing) {
+        std::fprintf(timing, "frame,stepSeconds,diagramSeconds\n");
+    }
     double t = 0.0;
     for (int frame = 1; frame <= frames; ++frame) {
         int substeps = 0, iterations = 0, projected = 0;
+        double stepSeconds = 0.0, diagramSeconds = 0.0;
         for (int e = 0; e < every; ++e) {
             // One advance of dt in CFL substeps, as Sim::advance.
             double done = 0.0;
-            while (done < pp._dt) {
+            int count = 0;
+            while (done < pp._dt * (1.0 - 1e-12)) {
                 double h = PP::ComputeCFLStep(state._velocities, volumes, 2, pp._cfl);
+                if (std::isnan(h) or ++count > maxSubsteps) {
+                    std::cerr << "frame " << frame << ": "
+                              << (std::isnan(h) ? "non-finite velocities" : "too many CFL substeps") << std::endl;
+                    flushPending();
+                    if (energy) {
+                        std::fclose(energy);
+                    }
+                    return 1;
+                }
                 if (h == 0.0) {
                     h = pp._dt;
                 }
                 h = std::min(h, pp._dt - done);
+                const auto stepStart = std::chrono::steady_clock::now();
                 r = integrator->Step(state, h);
+                stepSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - stepStart).count();
+                diagramSeconds += r._diagramSeconds;
                 // A failed step leaves the state unchanged; retry it with half the step.
                 for (int k = 0; k < retries and not r.HasConverged(); ++k) {
                     h *= 0.5;
-                    std::cerr << "frame " << frame << ": step failed (" << r._status << "), retrying with dt " << h
-                              << std::endl;
+                    std::cerr << "frame " << frame << ": step failed (" << r._status << ": " << r._error
+                              << "), retrying with dt " << h << std::endl;
                     r = integrator->Step(state, h);
                 }
-                if (r.HasConverged() and pending._active) {
+                if (r.HasConverged() and pending._active and r._hasStartMeasures) {
                     log(pending._frame, pending._t, pending._substeps, pending._iterations, pending._res,
                         r._startMeasures);
                     pending._active = false;
                 }
-                if (r.HasConverged() and centroidalFrames) {
-                    // The projection: zero velocity, so the prediction is the particles themselves.
-                    ParticleState s = state;
-                    s._velocities.assign(s._positions.size(), 0.0);
-                    const Integrator::Result rp = projector->Step(s, h);
-                    if (not rp.HasConverged()) {
-                        std::cerr << "frame " << frame << ": projection failed (" << rp._status << ") " << rp._error
-                                  << std::endl;
-                        r = rp;
-                    } else {
-                        double move = 0.0, offset = 0.0;
-                        for (size_t k = 0; k < s._positions.size(); k += 2) {
-                            move = std::max(move, std::hypot(s._positions[k] - state._positions[k],
-                                                             s._positions[k + 1] - state._positions[k + 1]));
-                            offset = std::max(offset, std::hypot(s._shifts[k], s._shifts[k + 1]));
-                        }
-                        std::cerr << "projection: max move " << move << "  max generator offset " << offset << std::endl;
-                        state._positions = s._positions;
-                        shown = s;
-                        shown._velocities = state._velocities;
-                        shownResult = rp;
-                        haveShown = true;
-                    }
-                }
                 if (not r.HasConverged()) {
                     std::cerr << "frame " << frame << ": step failed (" << r._status << ") " << r._error << std::endl;
+                    flushPending();
                     if (energy) {
                         std::fclose(energy);
                     }
@@ -725,7 +820,11 @@ main(int argc, char** argv)
                 iterations += r._iterations;
                 projected += r._numProjected;
             }
-            t += pp._dt;
+        }
+        t = double(frame) * double(every) * pp._dt;
+        if (timing) {
+            std::fprintf(timing, "%d,%.6g,%.6g\n", frame, stepSeconds, diagramSeconds);
+            std::fflush(timing);
         }
         r._numProjected = projected;
         writeFrame(frame);
@@ -737,48 +836,19 @@ main(int argc, char** argv)
         std::cout << "frame " << frame << "/" << frames << "  t " << t << "  substeps " << substeps
                   << "  max vol err " << r._maxVolumeError << std::endl;
         if (frame == reverseAt) {
-            // Time reversal of the two-step scheme: one more step gives q^{N+1}; the reversed state is
-            // q^N with the velocity -(q^{N+1} - q^N) / dt, whose next step is q^{N-1} for a
-            // reversible scheme. The symmetric projection also needs the normal n^{N+1} as its
-            // previous normal (IntegratorOptions::ConstrainedCorrection::Symmetric).
+            // Time reversal of the two-step scheme: one more step gives q^{N+1} and the half-step
+            // velocity v^{N+1} = (q^{N+1} - q^N) / dt; the reversed state is q^N with -v^{N+1}, whose
+            // next step is q^{N-1} for a reversible scheme.
+            flushPending();
             ParticleState atN = state;
             const Integrator::Result rr = integrator->Step(state, pp._dt);
             if (not rr.HasConverged()) {
                 std::cerr << "reversal: the extra step failed" << std::endl;
                 return 1;
             }
-            const size_t m = state._positions.size(), n = volumes.size();
-            double total = 0.0, D = 0.0;
-            double center[2] = {0.0, 0.0}, mean[2] = {0.0, 0.0};
-            for (size_t i = 0; i < n; ++i) {
-                total += volumes[i];
-                for (int c = 0; c < 2; ++c) {
-                    center[c] += volumes[i] * state._positions[2 * i + c];
-                    mean[c] += volumes[i] * (state._positions[2 * i + c] + state._shifts[2 * i + c]);
-                }
-            }
-            std::vector<double> normal(m);
-            for (size_t i = 0; i < n; ++i) {
-                for (int c = 0; c < 2; ++c) {
-                    const size_t k = 2 * i + c;
-                    normal[k] = state._positions[k] + state._shifts[k] - mean[c] / total;
-                    D += volumes[i] * normal[k] * (state._positions[k] - center[c] / total);
-                }
-            }
-            for (double& x : normal) {
-                x /= D;
-            }
             ParticleState reversed = atN;
-            for (size_t k = 0; k < m; ++k) {
+            for (size_t k = 0; k < state._positions.size(); ++k) {
                 reversed._velocities[k] = -state._velocities[k];
-            }
-            reversed._forces = normal;
-            if (options._newmarkTheta > 0.0 and options._generalizedAlphaRho < 0.0) {
-                // Newmark: the previous force of the reversed step is f^{N+1} = q^{N+1} - p^{N+1},
-                // whose generators p^{N+1} = q^{N+1} + u are those of the extra step.
-                for (size_t k = 0; k < m; ++k) {
-                    reversed._forces[k] = -state._shifts[k];
-                }
             }
             state = reversed;
             std::cout << "reversal at frame " << frame << std::endl;
@@ -794,16 +864,23 @@ main(int argc, char** argv)
         std::cout << "reversal: max |q - q0| = " << err / h << " h after " << frames - reverseAt
                   << " reversed steps" << std::endl;
     }
-    if (pending._active) {
-        PP::FlowMeasures last;
-        if (integrator->Measure(state, last, err)) {
-            log(pending._frame, pending._t, pending._substeps, pending._iterations, pending._res, last);
-        } else {
-            std::cerr << "measure of the last frame failed: " << err << std::endl;
-        }
+    if (const auto* gm = dynamic_cast<const PP::GMIntegrator*>(integrator.get())) {
+        std::cout << "ga start fallbacks " << gm->GetFallbacks() << std::endl;
     }
+    flushPending();
     if (energy) {
         std::fclose(energy);
     }
     return 0;
+}
+
+int
+main(int argc, char** argv)
+{
+    try {
+        return _Main(argc, argv);
+    } catch (const std::exception& e) {
+        std::cerr << "error: " << e.what() << std::endl;
+        return 2;
+    }
 }

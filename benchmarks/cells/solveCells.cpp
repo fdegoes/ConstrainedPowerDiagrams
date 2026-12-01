@@ -55,6 +55,7 @@
 #include "core/jointDual.h"
 #include "core/powerDiagram.h"
 #include "core/shiftedDiagram.h"
+#include "core/softenedIntegrator.h"
 #include "core/triangulate2D.h"
 
 #include <chrono>
@@ -99,45 +100,6 @@ _Distance(const double* a, const double* b, int dim)
         s += (a[c] - b[c]) * (a[c] - b[c]);
     }
     return std::sqrt(s);
-}
-
-// The practical bound of alpha (eq:regularized-practical):
-// min_{i != j} |q_i - q_j| / (e_i + e_j), e_i = |c0_i - cbar_i| for the
-// centroids c0 of F at the sites.
-bool
-_PracticalAlpha(
-    const PP::Domain& domain,
-    const std::vector<double>& q,
-    const std::vector<double>& targets,
-    const std::vector<double>& volumes,
-    double& bound,
-    std::string& err)
-{
-    const int dim = domain.GetDimension();
-    const int n = int(volumes.size());
-    PP::DualSolver::Parameters fParams;
-    fParams._volumeTolerance = 1e-12;
-    fParams._maxIterations = 200;
-    std::vector<double> w0;
-    const PP::DualSolver::Result r0 = PP::VolumeSolver(fParams).Solve(domain, q, volumes, w0);
-    if (not r0.HasConverged() and not (r0._volumeResidual <= 1e-10)) {
-        err = std::string("volume solve at q: ") + PP::DualSolver::GetStatusString(r0._status);
-        return false;
-    }
-    std::vector<double> e(static_cast<size_t>(n));
-    for (int i = 0; i < n; ++i) {
-        e[size_t(i)] = _Distance(r0._diagram.GetCentroid(i), &targets[size_t(dim * i)], dim);
-    }
-    bound = HUGE_VAL;
-    for (int i = 0; i < n; ++i) {
-        for (int j = i + 1; j < n; ++j) {
-            if (e[size_t(i)] + e[size_t(j)] > 0.0) {
-                const double d = _Distance(&q[size_t(dim * i)], &q[size_t(dim * j)], dim);
-                bound = std::min(bound, d / (e[size_t(i)] + e[size_t(j)]));
-            }
-        }
-    }
-    return true;
 }
 
 void
@@ -254,7 +216,7 @@ main(int argc, char** argv)
     double alpha = scalar("alpha", 0.0);
     if (method == "Halpha" and alpha < 0.0) {
         double bound = 0.0;
-        if (not _PracticalAlpha(domain, q, targets, volumes, bound, err)) {
+        if (not PP::PracticalAlpha(domain, q, targets, volumes, bound, err)) {
             std::cerr << err << std::endl;
             return 1;
         }

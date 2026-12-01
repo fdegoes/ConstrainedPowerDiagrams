@@ -6,10 +6,7 @@ balls of radius sqrt(lambda_i), the air particles of the 2015 input are dropped)
 Runs at eps = 3 dt (dt = 0.01 from param.txt, gravity 9.8; the viscosity is ignored):
   pp-s0.1, pp-s0.5  Power Particles with sigma = 0.1 (the matching fraction of eps = 3 dt) and 0.5
   gm                Gallouet & Merigot (Levy et al. 2022 with the free surface)
-  penalty           the penalty-based integrator, alpha = 1
-  midpoint          the same with the implicit midpoint rule, alpha = 10
-  projection        the implicit projection
-  newmark           the implicit constrained integrator at eps = dt (theta = 1/4)
+  penalty           the softened integrator, alpha = 1
 Each run writes <out>/<run>/ and <out>/<run>.log; complete runs are skipped.
 
 Usage:
@@ -31,9 +28,6 @@ RUNS = {
     "pp-s0.5": ["--integrator", "powerparticles", "--sigma", "0.5"],
     "gm": ["--integrator", "gm", "--epsdt", "3"],
     "penalty": ["--integrator", "softened", "--alpha", "1", "--epsdt", "3"],
-    "midpoint": ["--integrator", "softened", "--midpoint", "--alpha", "10", "--epsdt", "3"],
-    "projection": ["--integrator", "softened", "--implicit-euler", "--alpha", "inf", "--epsdt", "3"],
-    "newmark": ["--integrator", "constrained", "--theta", "0.25", "--epsdt", "1"],
 }
 
 

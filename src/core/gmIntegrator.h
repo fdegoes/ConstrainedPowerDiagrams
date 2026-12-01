@@ -18,6 +18,11 @@ namespace PP
 // softened integrator, 1 + alpha the strength of its centroid residual
 // (latex/flow.tex, Link to Gallouet & Merigot), 1 / eps^2 the stiffness of
 // Gallouet & Merigot.
+// With IntegratorOptions::_gaDiagram (GMa), the diagram is the maximizer of G_alpha at q^k
+// (u, w) instead of F, the force is the negated gradient of the potential of G_alpha,
+// kappa (Q + (1 + alpha) R), so v^{k+1} = v^k + kappa (1 + alpha) dt (c - q^k), and the state holds
+// the diagram re-expressed at the moved sites, as the softened integrator: p^{k+1} = p,
+// lambda^{k+1} = lambda of that diagram.
 // Initialize() solves the weights for the volumes at the positions.
 class GMIntegrator : public Integrator
 {
@@ -34,9 +39,19 @@ public:
     }
 
 private:
-    // The volume solve at the positions of cur, warm-started from its
-    // diagram: weights on return.
-    bool _Solve(const ParticleState& cur, std::vector<double>& weights, Result& res) const;
+    // The volume solve (or the G_alpha solve with _gaDiagram) at the positions of cur, warm-started
+    // from its diagram: shifts and weights on return, the diagram in res._solve.
+    // dt > 0: the step from the previous state (for IntegratorOptions::_gaStart); 0: no previous step.
+    bool _Solve(const ParticleState& cur, std::vector<double>& shifts, std::vector<double>& weights, double dt,
+                Result& res) const;
+
+public:
+    // GMa: the steps whose start from the previous step (IntegratorOptions::_gaStart) failed, and
+    // that fell back to the F start.
+    int GetFallbacks() const { return _fallbacks; }
+
+private:
+    mutable int _fallbacks = 0;
 };
 
 } // namespace PP

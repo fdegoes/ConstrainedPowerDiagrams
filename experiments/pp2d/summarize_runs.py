@@ -5,7 +5,7 @@ Columns:
   steps     steps completed (frames of energy.csv - 1)
   K/K0      kinetic energy at the last step over the first, and its min and max over the run
   dE/E0     max relative change of the total energy (energy.csv's total: K + the integrator's
-            potential; for the constrained integrator kappa (Q + R))
+            potential)
   volErr    max relative volume error over the steps
   cGap      max centroid gap |c - q| over the steps, in mean spacings h
   its       median and max Newton iterations per step

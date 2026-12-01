@@ -143,25 +143,26 @@
 %   \end{algorithmic}
 % \end{algorithm}
 
-\begin{algorithm}[H]
-  \caption{Time step of the penalty-based integrator with the implicit midpoint rule (\S\ref{sec:flow-penalty}).}
-  \label{alg:flow-midpoint}
-  \begin{algorithmic}[1]
-    \Require \algwrap{particles $\qq^k$, velocities $\vel^k$, shifted weights $\combweight^k$ of the previous step, volumes $\pvol$, time step $\tstep$, time scale $\varepsilon$, stiffness $\alpha$ with $\tstep < 2\,\varepsilon\sqrt{\alpha/(1 + \alpha)}$}
-    \State $\mathbf{a} \gets \qq^k + \tstep\,\vel^k/2$ \Comment{predicted midpoint}
-    \State $b \gets 1 + 1/\alpha$, \ $b' \gets b / (1 - b\,\tstep^2/(4\varepsilon^2))$, \ $\zeta \gets (1 + \alpha)\,\tstep^2/(4\varepsilon^2)$ \Comment{\eqref{eq:flow-midpoint-projection}}
-    \State $\weight^0 \gets \operatorname{arg\,max}_{\weight} \dualenergy(\weight)$ for the sites $\mathbf{a}$ \Comment{\eqref{eq:volume-dual}}
-    \Statex \hspace{\algorithmicindent} by Alg.~\ref{alg:volume}, warm-started from $\combweight^k$
-    \State $(\shift, \weight) \gets$ Alg.~\ref{alg:newton} with sites and targets $\mathbf{a}$, initial weights $\weight^0$
-    \Statex \hspace{\algorithmicindent} and $\alpha' = 1/(b' - 1)$
-    \State $\centroid \gets$ centroids of the power diagram of $\mathbf{a} + \shift$ with $\weight + \norm{\shift}^2$
-    \State $\mathbf{m} \gets (\mathbf{a} + \zeta\,\centroid)/(1 + \zeta)$ \Comment{\eqref{eq:flow-midpoint-projection}}
-    \State $\qq^{k+1} \gets 2\,\mathbf{m} - \qq^k$
-    \State $\vel^{k+1} \gets \vel^k + (1 + \alpha)\,(\tstep/\varepsilon^2)\,(\centroid - \mathbf{m})$ \Comment{\eqref{eq:flow-midpoint-step}}
-    \State $\combweight^{k+1} \gets \weight + \norm{\shift}^2$ \Comment{\eqref{eq:shifted-site-weight}}
-    \State \Return \algwrap{particles $\qq^{k+1}$, velocities $\vel^{k+1}$ and shifted weights $\combweight^{k+1}$}
-  \end{algorithmic}
-\end{algorithm}
+% Implicit-midpoint algorithm, commented out on 2026-11-28 with its code; kept for reference.
+% \begin{algorithm}[H]
+%   \caption{Time step of the penalty-based integrator with the implicit midpoint rule (\S\ref{sec:flow-penalty}).}
+%   \label{alg:flow-midpoint}
+%   \begin{algorithmic}[1]
+%     \Require \algwrap{particles $\qq^k$, velocities $\vel^k$, shifted weights $\combweight^k$ of the previous step, volumes $\pvol$, time step $\tstep$, time scale $\varepsilon$, stiffness $\alpha$ with $\tstep < 2\,\varepsilon\sqrt{\alpha/(1 + \alpha)}$}
+%     \State $\mathbf{a} \gets \qq^k + \tstep\,\vel^k/2$ \Comment{predicted midpoint}
+%     \State $b \gets 1 + 1/\alpha$, \ $b' \gets b / (1 - b\,\tstep^2/(4\varepsilon^2))$, \ $\zeta \gets (1 + \alpha)\,\tstep^2/(4\varepsilon^2)$ \Comment{\eqref{eq:flow-midpoint-projection}}
+%     \State $\weight^0 \gets \operatorname{arg\,max}_{\weight} \dualenergy(\weight)$ for the sites $\mathbf{a}$ \Comment{\eqref{eq:volume-dual}}
+%     \Statex \hspace{\algorithmicindent} by Alg.~\ref{alg:volume}, warm-started from $\combweight^k$
+%     \State $(\shift, \weight) \gets$ Alg.~\ref{alg:newton} with sites and targets $\mathbf{a}$, initial weights $\weight^0$
+%     \Statex \hspace{\algorithmicindent} and $\alpha' = 1/(b' - 1)$
+%     \State $\centroid \gets$ centroids of the power diagram of $\mathbf{a} + \shift$ with $\weight + \norm{\shift}^2$
+%     \State $\mathbf{m} \gets (\mathbf{a} + \zeta\,\centroid)/(1 + \zeta)$ \Comment{\eqref{eq:flow-midpoint-projection}}
+%     \State $\qq^{k+1} \gets 2\,\mathbf{m} - \qq^k$
+%     \State $\vel^{k+1} \gets \vel^k + (1 + \alpha)\,(\tstep/\varepsilon^2)\,(\centroid - \mathbf{m})$ \Comment{\eqref{eq:flow-midpoint-step}}
+%     \State $\combweight^{k+1} \gets \weight + \norm{\shift}^2$ \Comment{\eqref{eq:shifted-site-weight}}
+%     \State \Return \algwrap{particles $\qq^{k+1}$, velocities $\vel^{k+1}$ and shifted weights $\combweight^{k+1}$}
+%   \end{algorithmic}
+% \end{algorithm}
 
 \begin{algorithm}[H]
   \caption{Newton solve of $\jointdual_\alpha$ or of $\jointdual$.}

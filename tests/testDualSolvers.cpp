@@ -1,7 +1,6 @@
 // Standalone checks of the Newton solvers of latex/appendix-algorithms.tex:
 // F (volumes, checked against exploragram's semi-discrete optimal
-// transport), H_alpha, H, and H with the linear constraints of the
-// constrained integrator.
+// transport), H_alpha and H.
 
 #include "core/domain.h"
 #include "core/dualSolver.h"
@@ -252,162 +251,6 @@ _TestJoint(const Domain& D, const std::string& name, int n)
           name + " H: duplicate sites are rejected at the start (" + _Describe(rd) + ")");
 }
 
-void
-_TestConstrained(const Domain& D, const std::string& name, int n)
-{
-    const int dim = D.GetDimension();
-    std::vector<double> sites, targets, volumes;
-    std::vector<double> w;
-    _MakeRealizableTargets(D, n, sites, targets, volumes, w);
-    // Direction: the sites themselves (a centroidal-like start, p^0 = q^0).
-    const std::vector<double> direction = sites;
-    std::vector<double> u;
-    PP::ConstrainedJointSolver solver;
-    PP::ConstrainedJointSolver::Gauge gauge;
-    const DualSolver::Result r = solver.Solve(D, sites, targets, volumes, direction, u, w, gauge);
-    const double vErr = _GetVolumeError(r, volumes, D.GetVolume());
-    Check(r.HasConverged() and vErr < 1e-9, name + " constrained H: converges with exact volumes (" + _Describe(r) + ")");
-
-    // C z = 0 at the solution.
-    double dil = 0.0;
-    std::vector<double> trans(dim, 0.0);
-    for (int i = 0; i < n; ++i) {
-        for (int c = 0; c < dim; ++c) {
-            dil += volumes[i] * u[dim * i + c] * direction[dim * i + c];
-            trans[c] += volumes[i] * u[dim * i + c];
-        }
-    }
-    double cz = std::fabs(dil);
-    for (double t : trans) {
-        cz = std::max(cz, std::fabs(t));
-    }
-    Check(cz < 1e-10, name + " constrained H: shifts satisfy the dilation and translation constraints (" +
-                          FormatValue(cz) + ")");
-
-    if (not r.HasConverged()) {
-        return;
-    }
-    // Stationarity: the centroids are the targets corrected along the
-    // homothety, c_i = cbar_i - s p_i - t (eq:flow-shake-step-corr).
-    double sErr = 0.0;
-    for (int i = 0; i < n; ++i) {
-        for (int c = 0; c < dim; ++c) {
-            const double expected = targets[dim * i + c] - gauge._dilation * direction[dim * i + c] -
-                                    gauge._translation[c];
-            sErr = std::max(sErr, std::fabs(r._diagram.GetCentroid(i)[c] - expected));
-        }
-    }
-    Check(sErr < 1e-8, name + " constrained H: centroids are cbar - s p - t (max err " + FormatValue(sErr) +
-                           ", s = " + FormatValue(gauge._dilation) + ")");
-
-    // Shifts violating the constraints are rejected.
-    std::vector<double> bad(sites.size(), 0.01), wb = w;
-    const DualSolver::Result rb = solver.Solve(D, sites, targets, volumes, direction, bad, wb, gauge);
-    Check(rb._status == DualSolver::Status::InvalidInput,
-          name + " constrained H: infeasible initial shifts are rejected");
-}
-
-// A strip of n cells in [0,n] x [0,1], whose dual graph is a path: n - 2 cut
-// cells, hence n - 2 localized homotheties. From targets slightly off a
-// realizable configuration, the correction along the homotheties alone
-// cannot reach a realizable one, but it can with the branch gauges of the cut
-// cells (latex/flow.tex, eq:flow-line-constraint-arm).
-void
-_TestConstrainedStrip(int n)
-{
-    const int dim = 2;
-    Domain D;
-    PPTest::MakeDomain2D({0, 0, double(n), 0, double(n), 1, 0, 1}, {4}, D);
-    std::vector<double> generators(dim * n), w(n, 0.0);
-    for (int i = 0; i < n; ++i) {
-        generators[dim * i] = 0.5 + i;
-        generators[dim * i + 1] = 0.5 + (i % 2 ? 0.08 : -0.06);
-    }
-    PP::ShiftedDiagram d;
-    std::string err;
-    d.Build(D, generators, generators, std::vector<double>(generators.size(), 0.0), w, err);
-    const std::vector<double> volumes = d.GetCells()._volumes;
-    std::vector<std::pair<int, int>> edges;
-    for (size_t f = 0; f < d.GetNumFacets(); ++f) {
-        edges.emplace_back(d.GetFacet(f)._i, d.GetFacet(f)._j);
-    }
-    const std::vector<PP::CutCellSide> sides = PP::FindCutCellSides(n, edges);
-    Check(int(edges.size()) == n - 1 and int(sides.size()) == n - 2,
-          "strip: the dual graph is a path with " + std::to_string(sides.size()) + " cut-cell sides");
-
-    // Sites near the generators, and targets moved off the realizable centroids.
-    std::vector<double> sites = generators, targets = d.GetCells()._centroids;
-    const std::vector<double> noise = PPTest::RandomSites(n, dim, -1.0, 1.0, 51);
-    for (size_t k = 0; k < sites.size(); ++k) {
-        sites[k] += 1e-3 * noise[k];
-        targets[k] += 1e-2 * noise[(k + 3) % noise.size()];
-    }
-    const std::vector<double>& direction = sites;
-    PP::ConstrainedJointSolver solver;
-
-    // Homothety gauges only: no realizable correction.
-    {
-        std::vector<double> u, wh = w;
-        PP::ConstrainedJointSolver::Gauge gauge;
-        const DualSolver::Result r = solver.Solve(D, sites, targets, volumes, direction, u, wh, gauge);
-        Check(not r.HasConverged(),
-              "strip: without the arm gauges the correction does not converge (" + _Describe(r) + ")");
-    }
-
-    // With the branch gauges.
-    std::vector<double> u, wa = w;
-    PP::ConstrainedJointSolver::Gauge gauge;
-    const DualSolver::Result r = solver.Solve(D, sites, targets, volumes, direction, sides, u, wa, gauge);
-    const double vErr = _GetVolumeError(r, volumes, D.GetVolume());
-    Check(r.HasConverged() and vErr < 1e-9, "strip: with the arm gauges it converges with exact volumes (" +
-                                                _Describe(r) + ")");
-    if (not r.HasConverged()) {
-        return;
-    }
-    // C z = 0 on every row, including the branches.
-    double cz = 0.0, dil = 0.0;
-    std::vector<double> trans(dim, 0.0);
-    for (int i = 0; i < n; ++i) {
-        for (int c = 0; c < dim; ++c) {
-            dil += volumes[i] * u[dim * i + c] * direction[dim * i + c];
-            trans[c] += volumes[i] * u[dim * i + c];
-        }
-    }
-    cz = std::max({std::fabs(dil), std::fabs(trans[0]), std::fabs(trans[1])});
-    for (const PP::CutCellSide& side : sides) {
-        double arm = 0.0;
-        for (int i : side._side) {
-            for (int c = 0; c < dim; ++c) {
-                arm += volumes[i] * u[dim * i + c] * (direction[dim * i + c] - direction[dim * side._cut + c]);
-            }
-        }
-        cz = std::max(cz, std::fabs(arm));
-    }
-    Check(cz < 1e-10, "strip: shifts satisfy all the constraints (" + FormatValue(cz) + ")");
-    // Stationarity: c_i = cbar_i - s p_i - t - sum_B s_B (p_i - p_{c_B}).
-    std::vector<double> expected(targets);
-    for (int i = 0; i < n; ++i) {
-        for (int c = 0; c < dim; ++c) {
-            expected[dim * i + c] -= gauge._dilation * direction[dim * i + c] + gauge._translation[c];
-        }
-    }
-    for (size_t l = 0; l < sides.size(); ++l) {
-        for (int i : sides[l]._side) {
-            for (int c = 0; c < dim; ++c) {
-                expected[dim * i + c] -=
-                    gauge._arms[l] * (direction[dim * i + c] - direction[dim * sides[l]._cut + c]);
-            }
-        }
-    }
-    double sErr = 0.0;
-    for (int i = 0; i < n; ++i) {
-        for (int c = 0; c < dim; ++c) {
-            sErr = std::max(sErr, std::fabs(r._diagram.GetCentroid(i)[c] - expected[dim * i + c]));
-        }
-    }
-    Check(sErr < 1e-8, "strip: centroids are cbar - s p - t - sum s_B (p - p_c) (max err " + FormatValue(sErr) + ")");
-}
-
 } // namespace
 
 int
@@ -425,9 +268,5 @@ main()
     _TestSoftened(cube, "3D cube", 40);
     _TestJoint(square, "2D square", 40);
     _TestJoint(cube, "3D cube", 30);
-    _TestConstrained(square, "2D square", 40);
-    _TestConstrained(cube, "3D cube", 30);
-    _TestConstrainedStrip(4);
-    _TestConstrainedStrip(6);
     return PPTest::Report();
 }

@@ -16,7 +16,7 @@ frame; not with --no-energy) and run.txt. render.py needs the frame CSVs.
 
 Usage:
   python3 benchmarks/pp2d/run_examples.py [--case CASE ...]
-      [--integrator powerparticles softened gm constrained] [--frames 100]
+      [--integrator powerparticles softened gm] [--frames 100]
       [--every 1] [--alpha 0.01] [--stiffness 1] [--lloydtol 1e-6] [--lloyditers N]
       [--data DIR] [--out DIR]
       [--no-csv] [--no-energy] [--list]
@@ -40,11 +40,9 @@ CASES = {
     "yesweights-band2-4vort": ("yesweights", "band2_5k_4vort.pp"),
     "yesweights-radial": ("yesweights", "radial_5k.pp"),
 }
-# softened and constrained start from a centroidal diagram (Lloyd), which does
-# not reach the default 1e-9 on 5000 particles, hence the looser --lloydtol.
-# The constrained integrator does not yet run these cases (with that start its
-# first step reaches the iteration cap): opt-in only.
-INTEGRATORS = ("powerparticles", "softened", "gm", "constrained")
+# softened starts from a centroidal diagram (Lloyd), which does not reach the
+# default 1e-9 on 5000 particles, hence the looser --lloydtol.
+INTEGRATORS = ("powerparticles", "softened", "gm")
 DEFAULT_INTEGRATORS = ("powerparticles", "softened", "gm")
 
 
@@ -56,7 +54,7 @@ def main():
     ap.add_argument("--every", type=int, default=1, help="advances of dt per saved frame")
     ap.add_argument("--alpha", type=float, default=0.01, help="softened integrator stiffness")
     ap.add_argument("--stiffness", type=float, default=1.0, help="kappa of GM (1 + alpha matches the softened integrator)")
-    ap.add_argument("--lloydtol", type=float, default=1e-6, help="tolerance of the centroidal start (softened, constrained)")
+    ap.add_argument("--lloydtol", type=float, default=1e-6, help="tolerance of the centroidal start (softened)")
     ap.add_argument("--lloyditers", type=int, default=None, help="iteration cap of the centroidal start")
     ap.add_argument("--data", default=DATA)
     ap.add_argument("--out", default=os.path.join(HERE, "results"))

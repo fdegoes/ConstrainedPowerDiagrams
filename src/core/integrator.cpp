@@ -1,6 +1,5 @@
 #include "core/integrator.h"
 #include "core/centroidalDiagram.h"
-#include "core/constrainedIntegrator.h"
 #include "core/domain.h"
 #include "core/geometry.h"
 #include "core/powerParticlesIntegrator.h"
@@ -56,8 +55,7 @@ Integrator::_Prepare(const ParticleState& in, ParticleState& out, Result& res) c
     out._positions = in._positions;
     return fill(in._velocities, dim * n, out._velocities, "velocities") and
            fill(in._shifts, dim * n, out._shifts, "shifts") and fill(in._weights, n, out._weights, "weights") and
-           fill(in._pressures, n, out._pressures, "pressures") and fill(in._forces, dim * n, out._forces, "forces") and
-           fill(in._accelerations, dim * n, out._accelerations, "accelerations");
+           fill(in._pressures, n, out._pressures, "pressures");
 }
 
 void
@@ -113,6 +111,38 @@ bool
 Integrator::_BuildDiagram(const ParticleState& state, ShiftedDiagram& diagram, std::string& err) const
 {
     return diagram.Build(_domain, state._positions, state._positions, state._shifts, state._weights, err);
+}
+
+void
+Integrator::_CentroidResidual(
+    const ShiftedDiagram& diagram,
+    const std::vector<double>& sites,
+    double& residual,
+    double& gap) const
+{
+    const int dim = _GetDimension();
+    residual = 0.0;
+    gap = 0.0;
+    for (size_t i = 0; i < _volumes.size(); ++i) {
+        const double* c = diagram.GetCentroid(int(i));
+        const double* q = &sites[size_t(dim) * i];
+        double d2 = 0.0;
+        for (int k = 0; k < dim; ++k) {
+            d2 += (c[k] - q[k]) * (c[k] - q[k]);
+        }
+        residual += _volumes[i] * d2;
+        gap = std::max(gap, std::sqrt(d2));
+    }
+}
+
+void
+Integrator::_SetCentroidResidual(double residual, double gap, Result& res) const
+{
+    FlowMeasures& m = res._measures;
+    m._centroidResidual = residual;
+    m._potential = GetPotential(m._quantization, residual);
+    m._total = m._kinetic + m._potential + m._gravity;
+    res._maxCentroidGap = gap;
 }
 
 void
@@ -179,6 +209,21 @@ Integrator::_Measure(const ShiftedDiagram& diagram, const ParticleState& state) 
     return m;
 }
 
+FlowMeasures
+Integrator::_MeasureStart(
+    const ShiftedDiagram& diagram,
+    const ParticleState& state,
+    const std::vector<double>& startVelocities,
+    const std::vector<double>& newVelocities) const
+{
+    ParticleState s = state;
+    s._velocities.resize(startVelocities.size());
+    for (size_t k = 0; k < startVelocities.size(); ++k) {
+        s._velocities[k] = 0.5 * (startVelocities[k] + newVelocities[k]);
+    }
+    return _Measure(diagram, s);
+}
+
 bool
 Integrator::Measure(const ParticleState& state, FlowMeasures& measures, std::string& err) const
 {
@@ -213,7 +258,7 @@ FlowMeasures::GetCSVHeader(int dim)
 }
 
 std::string
-FlowMeasures::GetCSVRow(double t) const
+FlowMeasures::GetCSVRow(double t, int dim) const
 {
     char buf[64];
     std::string row;
@@ -225,11 +270,13 @@ FlowMeasures::GetCSVRow(double t) const
     for (double x : {_kinetic, _potential, _gravity, _total, _quantization, _centroidResidual}) {
         add(x);
     }
-    for (double x : _momentum) {
-        add(x);
+    // As many columns as the header for any measure, NaN where a value is missing.
+    const size_t numAngular = dim == 2 ? 1 : 3;
+    for (size_t k = 0; k < size_t(dim); ++k) {
+        add(k < _momentum.size() ? _momentum[k] : std::nan(""));
     }
-    for (double x : _angularMomentum) {
-        add(x);
+    for (size_t k = 0; k < numAngular; ++k) {
+        add(k < _angularMomentum.size() ? _angularMomentum[k] : std::nan(""));
     }
     add(_freeSurface);
     return row;
@@ -253,7 +300,7 @@ Integrator::_MakeCentroidal(ParticleState& state, Result& res) const
     if (_domain.HasFreeSurface()) {
         // With a free surface, the Lloyd iterations act as a surface tension and round the fluid
         // over many iterations: the particles are kept as the generators, with the weights of their
-        // volumes (_MoveToCentroids() then makes them the centroids where needed).
+        // volumes.
         const DualSolver::Result vr = VolumeSolver(cp._volumeSolver).Solve(_domain, sites, _volumes, weights);
         res._iterations = vr._iterations;
         if (not vr.HasConverged()) {
@@ -276,20 +323,6 @@ Integrator::_MakeCentroidal(ParticleState& state, Result& res) const
     return true;
 }
 
-bool
-Integrator::_MoveToCentroids(ParticleState& state, std::string& err) const
-{
-    std::vector<double> p, lambda;
-    _GetDiagram(state, p, lambda);
-    ShiftedDiagram diagram;
-    if (not _BuildDiagram(state, diagram, err)) {
-        return false;
-    }
-    state._positions = diagram.GetCells()._centroids;
-    _SetDiagram(state, p, lambda);
-    return true;
-}
-
 std::unique_ptr<Integrator>
 MakeIntegrator(
     IntegratorKind kind,
@@ -299,8 +332,6 @@ MakeIntegrator(
     const IntegratorOptions& options)
 {
     switch (kind) {
-    case IntegratorKind::Constrained:
-        return std::make_unique<ConstrainedIntegrator>(domain, std::move(volumes), params, options);
     case IntegratorKind::Softened:
         return std::make_unique<SoftenedIntegrator>(domain, std::move(volumes), params, options);
     case IntegratorKind::GM:
@@ -316,6 +347,9 @@ ComputeCFLStep(const std::vector<double>& velocities, const std::vector<double>&
 {
     double vmax = 0.0;
     for (double v : velocities) {
+        if (not std::isfinite(v)) {
+            return std::nan("");
+        }
         vmax = std::max(vmax, std::fabs(v));
     }
     if (not (vmax > 0.0) or volumes.empty()) {

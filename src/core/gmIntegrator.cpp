@@ -1,21 +1,65 @@
 #include "core/gmIntegrator.h"
+#include "core/softenedIntegrator.h"
+
+#include <chrono>
 
 namespace PP
 {
 
 bool
-GMIntegrator::_Solve(const ParticleState& cur, std::vector<double>& weights, Result& res) const
+GMIntegrator::_Solve(
+    const ParticleState& cur,
+    std::vector<double>& shifts,
+    std::vector<double>& weights,
+    double dt,
+    Result& res) const
 {
-    std::vector<double> p;
-    _GetDiagram(cur, p, weights);
+    std::vector<double> p, warm;
+    _GetDiagram(cur, p, warm);
+    if (_options._gaDiagram) {
+        // GMa: the maximizer of G_alpha at the sites, from the F solve warm-started from lambda^k, or
+        // from the previous step (IntegratorOptions::_gaStart). The state holds the previous diagram at
+        // the moved sites, u = p^{k-1} - q^k, and q^k - q^{k-1} = dt v^k.
+        using S = IntegratorOptions::GaStart;
+        const S start = dt > 0.0 ? _options._gaStart : S::FStart;
+        if (start == S::FStart) {
+            return SolveSoftenedDiagram(_domain, cur._positions, _volumes, _options._alpha, _params._solver, warm,
+                                        shifts, weights, res);
+        }
+        const int dim = _GetDimension();
+        std::vector<double> u0(cur._positions.size(), 0.0), w0(warm.size());
+        for (size_t i = 0; i < warm.size(); ++i) {
+            double uu = 0.0;
+            for (int c = 0; c < dim; ++c) {
+                const size_t k = size_t(dim) * i + size_t(c);
+                u0[k] = start == S::PrevDiagram ? cur._shifts[k]
+                        : start == S::PrevShift ? cur._shifts[k] + dt * cur._velocities[k]
+                                                : 0.0;
+                uu += u0[k] * u0[k];
+            }
+            // The shifted weights lambda = w + |u|^2 of the previous diagram are kept.
+            w0[i] = warm[i] - uu;
+        }
+        return SolveSoftenedDiagram(_domain, cur._positions, _volumes, _options._alpha, _params._solver, warm,
+                                    shifts, weights, res, &u0, &w0, &_fallbacks);
+    }
+    // Warm-started from lambda^k; if that fails (e.g. after a large motion), from zero weights.
     VolumeSolver solver(_params._solver);
-    res._solve = solver.Solve(_domain, cur._positions, _volumes, weights);
+    res._iterations = 0;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        weights = attempt == 0 ? warm : std::vector<double>();
+        res._solve = solver.Solve(_domain, cur._positions, _volumes, weights);
+        res._iterations += res._solve._iterations;
+        if (res._solve.HasConverged()) {
+            break;
+        }
+    }
     res._status = DualSolver::GetStatusString(res._solve._status);
-    res._iterations = res._solve._iterations;
     if (not res._solve.HasConverged()) {
         res._error = res._solve._error;
         return false;
     }
+    shifts.assign(cur._positions.size(), 0.0);
     return true;
 }
 
@@ -24,11 +68,11 @@ GMIntegrator::Initialize(ParticleState& state) const
 {
     Result res;
     ParticleState next;
-    std::vector<double> weights;
-    if (not _Prepare(state, next, res) or not _Solve(next, weights, res)) {
+    std::vector<double> shifts, weights;
+    if (not _Prepare(state, next, res) or not _Solve(next, shifts, weights, 0.0, res)) {
         return res;
     }
-    next._shifts.assign(next._positions.size(), 0.0);
+    next._shifts = shifts;
     next._weights = weights;
     _Finish(res._solve._diagram, next, res);
     res._converged = true;
@@ -41,8 +85,8 @@ GMIntegrator::Measure(const ParticleState& state, FlowMeasures& measures, std::s
 {
     Result res;
     ParticleState s;
-    std::vector<double> weights;
-    if (not _Prepare(state, s, res) or not _Solve(s, weights, res)) {
+    std::vector<double> shifts, weights;
+    if (not _Prepare(state, s, res) or not _Solve(s, shifts, weights, 0.0, res)) {
         err = res._error;
         return false;
     }
@@ -59,22 +103,24 @@ GMIntegrator::Step(ParticleState& state, double dt) const
         return res;
     }
     const std::vector<double> startVelocities = cur._velocities;
-    _ApplyGravity(cur._velocities, dt);
-    std::vector<double> weights;
-    if (not _Solve(cur, weights, res)) {
+    std::vector<double> shifts, weights;
+    // Before the gravity update: the start of PrevShift uses the velocities v^k that moved the sites.
+    const auto solveStart = std::chrono::steady_clock::now();
+    if (not _Solve(cur, shifts, weights, dt, res)) {
         return res;
     }
-    {
-        // The state at the start of the step on the diagram solved for it.
-        ParticleState start = cur;
-        start._velocities = startVelocities;
-        res._startMeasures = _Measure(res._solve._diagram, start);
-    }
-
+    res._diagramSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - solveStart).count();
+    _ApplyGravity(cur._velocities, dt);
+    const ShiftedDiagram& diagram = res._solve._diagram;
     const std::vector<double>& q = cur._positions;
-    const std::vector<double>& c = res._solve._diagram.GetCells()._centroids;
+    const std::vector<double>& c = diagram.GetCells()._centroids;
+    // The centroid residual of the diagram solved at the sites q^k, before the motion.
+    double residual = 0.0, gap = 0.0;
+    _CentroidResidual(diagram, q, residual, gap);
     const size_t m = q.size();
-    const double force = _options._stiffness * dt;
+    // The negated gradient of the potential: kappa (Q + R) for GM, kappa (Q + (1 + alpha) R) for GMa.
+    const double gain = _options._gaDiagram ? 1.0 + _options._alpha : 1.0;
+    const double force = _options._stiffness * gain * dt;
     ParticleState next;
     next._positions.resize(m);
     next._velocities.resize(m);
@@ -83,8 +129,12 @@ GMIntegrator::Step(ParticleState& state, double dt) const
         next._velocities[k] = cur._velocities[k] + force * (c[k] - q[k]);
         next._positions[k] = q[k] + dt * next._velocities[k];
     }
-    _SetDiagram(next, q, weights);
-    _Finish(res._solve._diagram, next, res);
+    // The state at the start of the step, on the diagram solved for it.
+    res._startMeasures = _MeasureStart(diagram, cur, startVelocities, next._velocities);
+    res._hasStartMeasures = true;
+    _SetDiagram(next, diagram.GetGenerators(), diagram.GetShiftedWeights());
+    _Finish(diagram, next, res);
+    _SetCentroidResidual(residual, gap, res);
     res._converged = true;
     state = std::move(next);
     return res;

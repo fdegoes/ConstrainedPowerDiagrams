@@ -3,16 +3,9 @@
 
 For each flow (uniform_5k_{1vort,4vort}_centroidal.pp, n = 5000, dt = 0.01 from param.txt) and each
 time scale eps = C dt, C in {1, 3, 10}, runs:
-  pp           Power Particles with sigma = dt^2 / (dt^2 + eps^2), the matching fraction of
-               sec:flow-pp-proximal (0.5, 0.1, 1/101)
+  pp           Power Particles with sigma = dt^2 / (dt^2 + eps^2) (0.5, 0.1, 1/101)
   gm           Gallouet & Merigot
-  shake        the constrained integrator (5.2), with the force form of the prediction (the default)
-  shake-dilation  the same, with the dilation of eq:flow-shake-step-pred (--shake-prediction dilation)
-  newmark      the implicit constrained integrator (5.3), theta = 1/4
-  projection   the implicit projection (5.4)
-  penalty      the penalty-based integrator (5.5), alpha = 1
-  midpoint     the penalty-based integrator with the implicit midpoint rule (5.5), alpha = 10
-  genalpha-rho R  the implicit constrained integrator (5.3) with generalized-alpha, spectral radius R
+  penalty      the softened integrator (sec:flow-penalty), alpha = 1
 Each run writes <out>/<flow>/<method>-eps<C>/ (frames, energy.csv, run.txt, wall.txt) and a log
 next to it; complete runs are skipped, so the sweep resumes.
 
@@ -40,20 +33,11 @@ def method_flags(method, C):
     return {
         "pp": ["--integrator", "powerparticles", "--sigma", repr(1.0 / (1.0 + C * C))],
         "gm": ["--integrator", "gm"] + eps,
-        "shake": ["--integrator", "constrained"] + eps,
-        "shake-dilation": ["--integrator", "constrained", "--shake-prediction", "dilation"] + eps,
-        "newmark": ["--integrator", "constrained", "--theta", "0.25"] + eps,
-        "projection": ["--integrator", "softened", "--implicit-euler", "--alpha", "inf"] + eps,
         "penalty": ["--integrator", "softened", "--alpha", "1"] + eps,
-        "midpoint": ["--integrator", "softened", "--midpoint", "--alpha", "10"] + eps,
-        "genalpha-rho1": ["--integrator", "constrained", "--rho", "1"] + eps,
-        "genalpha-rho0.8": ["--integrator", "constrained", "--rho", "0.8"] + eps,
-        "genalpha-rho0.5": ["--integrator", "constrained", "--rho", "0.5"] + eps,
     }[method]
 
 
-METHODS = ("pp", "gm", "shake", "shake-dilation", "newmark", "projection", "penalty", "midpoint",
-           "genalpha-rho1", "genalpha-rho0.8", "genalpha-rho0.5")
+METHODS = ("pp", "gm", "penalty")
 
 
 def run(job):

@@ -1,7 +1,6 @@
 #ifndef PP_CORE_DUALSOLVER_H
 #define PP_CORE_DUALSOLVER_H
 
-#include "core/dualGraph.h"
 #include "core/jointDual.h"
 #include "core/lineSearch.h"
 #include "core/shiftedDiagram.h"
@@ -31,8 +30,7 @@ class Domain;
 // until the gradient residuals are below the tolerances.
 //
 // The step is Levenberg-Marquardt: (N + mu D^2) p = g, with Marquardt
-// scaling D^2 = diag(N), bordered by linear rows C (C p = 0) for
-// ConstrainedJointSolver. A trial is accepted when no cell is empty and the
+// scaling D^2 = diag(N). A trial is accepted when no cell is empty and the
 // actual increase of the objective is at least acceptRatio times the
 // increase g^T p - p^T N p / 2 of the model (when that increase is below
 // the round-off of the objective, when the residual decreases instead). mu
@@ -77,7 +75,7 @@ public:
     {
         int    _maxIterations = 100;
         // Converged when both residuals (JointDual::GetResiduals() of the
-        // gradient, or of the constrained stationarity condition) are at
+        // gradient) are at
         // most these: every |V_i - Vbar_i| <= volumeTolerance Vbar_i, and
         // every |g_u_i| <= 2 shiftTolerance Vbar_i^((d+1)/d), i.e. a centroid
         // error of about shiftTolerance times the cell size.
@@ -110,8 +108,7 @@ public:
         // regularization multiplied by pairRestartGrowth each time.
         int    _pairRestarts = 3;
         double _pairRestartGrowth = 2.0;
-        // Damped steps (H, H_alpha, G, and the bordered steps of the constrained
-        // solve): a fraction-to-the-boundary rule
+        // Damped steps (H, H_alpha, G): a fraction-to-the-boundary rule
         // on the dual edges of the current diagram (JointDual::FreezeEdges()).
         // Each step is shortened so that no edge shrinks below stretchLimit
         // times its length, which keeps generator pairs from collapsing
@@ -192,43 +189,12 @@ protected:
     // Solves N x = b with the factorization of the current iteration.
     Vector _SolveFactorized(const Vector& b) const { return _llt.solve(b); }
     // Whether the iterations need the undamped step of N (_ComputeStep()):
-    // for the line search only. The Levenberg-Marquardt steps, plain or
-    // bordered, only factorize the damped matrices.
+    // for the line search only. The Levenberg-Marquardt steps only factorize
+    // the damped matrices.
     bool _UsesUndampedStep() const { return _useLineSearch; }
     // The stationarity vector whose residuals are tested at the current
-    // iterate of a damped solve: g itself, or, with constraint rows,
-    // g - 2 C^T nu with the multipliers nu by least squares (and the border
-    // rows of the following damped steps set). Returns false if it fails.
-    virtual bool _ComputeStationarity(const JointDual& dual, const Vector& g, Vector& stationarity);
-    // Multipliers nu of the undamped bordered Newton step at the iterate of
-    // the last factorization (_Factorize()), with gradient g: factorizes N
-    // itself. Returns false if a factorization or solve fails.
-    bool _ComputeUndampedMultipliers(const std::vector<Vector>& rows, const Vector& g, Eigen::VectorXd& nu);
-    // Border rows of the damped steps of the current iteration, and the
-    // metric of their least-squares multipliers (_ProjectOutRows()).
-    void _SetBorderRows(const std::vector<Vector>& rows, const Vector& metric)
-    {
-        _borderRows = rows;
-        _borderMetric = metric;
-    }
-    // g - 2 C^T nu for the border rows C, with nu minimizing its norm in the
-    // diagonal metric W, i.e. sum_k W_k (g - 2 C^T nu)_k^2.
-    bool _ProjectOutRows(const std::vector<Vector>& rows, const Vector& metric, const Vector& g,
-                         Eigen::VectorXd& nu, Vector& stationarity) const;
-
-    // Bordered Newton step (latex/appendix-bordered.tex) with the
-    // constraint rows C: solves [N C^T; C 0] [dz; 2 nu] = [g; 0] by block
-    // elimination, with one solve with N per row plus one for g. On return
-    // nu holds one multiplier per row and stationarity is
-    // g - 2 C^T nu.
-    // The rows are kept for the damped steps of the iteration.
-    bool _ComputeBorderedStep(
-        const std::vector<Vector>& rows,
-        const Vector& g,
-        Vector& dz,
-        Eigen::VectorXd& nu,
-        Vector& stationarity);
-
+    // iterate of a damped solve (the gradient g). Returns false if it fails.
+    bool _ComputeStationarity(const JointDual& dual, const Vector& g, Vector& stationarity);
 private:
     bool _Start(const JointDual& dual, const Vector& z, Result& res);
     bool _Factorize(const JointDual& dual, const ShiftedDiagram& diagram, Result& res);
@@ -254,14 +220,11 @@ private:
         double& value,
         double& rho) const;
     bool _TakeDampedStep(const JointDual& dual, const Vector& g, Vector& z, Result& res);
-    // Step of (N + mu D^2) p = g with the border rows of the current
-    // iteration; refactorizes. Returns false if the factorization fails.
+    // Step of (N + mu D^2) p = g; refactorizes. Returns false if the factorization fails.
     bool _ComputeDampedStep(const JointDual& dual, const Vector& g, double mu, Vector& p);
 
     double _ComputeModelIncrease(const Vector& g, const Vector& p) const;
-    // Residual of a trial gradient comparable with Result::_residual: of g
-    // itself, or of the stationarity condition g - 2 C^T nu with the border
-    // rows of the current iteration (nu by least squares).
+    // Residual of a trial gradient comparable with Result::_residual.
     double _ComputeTrialResidual(const JointDual& dual, const Vector& g) const;
 
     Parameters   _params;
@@ -274,9 +237,6 @@ private:
     double       _mu = 0.0;         // damping (Levenberg-Marquardt)
     double       _muGrowth = 2.0;   // Nielsen's nu
     bool         _resetDamping = true;  // set mu to its initial value at the next step
-    // Border rows of the current step (empty for the plain step).
-    std::vector<Vector> _borderRows;
-    Vector              _borderMetric;
 };
 
 // Maximizes the softened joint dual H_alpha (latex/contributions.tex,
@@ -301,7 +261,7 @@ public:
         std::vector<double>& weights);
 };
 
-// Maximizes the centroid dual G (latex/contributions.tex, eq:centroid-dual)
+// Maximizes the centroid dual G (latex/contributions.tex, eq:joint-dual with the weights held fixed)
 // over the shifts, with fixed weights: cells with the prescribed centroids,
 // when they exist. Its Hessian is negative definite unless the pivots of
 // eq:pivot are coplanar, so the plain step is used.
@@ -368,8 +328,7 @@ public:
 // (eq:shifted-site, so that the shifted weights are lambda_F).
 //
 // s = 0 starts from the sites (u = 0, w = F at q): best when the sites are
-// already close to the solution, and required when the shifts must satisfy
-// linear constraints at the start (ConstrainedJointSolver). s = 1 starts
+// already close to the solution. s = 1 starts
 // from the targets, and the H solve then no longer depends on q. In the
 // static benchmarks (sites = reference generators + noise), s = 0.5 was the
 // most robust: 36-40/40 solves in 2D for displacements up to the cell size,
@@ -389,82 +348,6 @@ DualSolver::Result MakeJointStart(
     double s,
     std::vector<double>& shifts,
     std::vector<double>& weights);
-
-// Maximizes H subject to the dilation, translation and branch constraints of
-// the constrained integrator (latex/flow.tex, eq:flow-line-constraint):
-//   sum_i Vbar_i u_i^T p_i = 0,   sum_i Vbar_i u_i = 0,
-//   sum_{i in B_B} Vbar_i u_i^T (p_i - p_{c_B}) = 0  for every branch B,
-// for a direction p (the generators of the previous step) and the b - 1
-// sides (c_B, B_B) of the cut cells of its dual graph (FindCutCellSides).
-// Each Newton step is the bordered solve of latex/appendix-bordered.tex:
-// d + b + 1 solves with N and a dense (d + b) x (d + b) system for the gauge
-// (s, t, s_B), the multipliers of the constraints (scaled by 1/2).
-class ConstrainedJointSolver : public DualSolver
-{
-public:
-    using DualSolver::DualSolver;
-
-    struct Gauge
-    {
-        double              _dilation = 0.0;  // s
-        std::vector<double> _translation;     // t, dim values
-        std::vector<double> _arms;            // s_B, one value per branch
-    };
-
-    // direction  dim doubles per site, p
-    // shifts     must satisfy the constraints (e.g. zeros, the default
-    //            when the size does not match)
-    // sides      the cut cells of the dual graph of the direction and their
-    //            sides; empty when it has none
-    // gauge      (s, t, s_B) of the last Newton step on return
-    // With SetSoftening(alpha), the objective is G_alpha (eq:regularized-dual) instead of G.
-    Result Solve(
-        const Domain& domain,
-        const std::vector<double>& sites,
-        const std::vector<double>& targets,
-        const std::vector<double>& volumes,
-        const std::vector<double>& direction,
-        const std::vector<CutCellSide>& sides,
-        std::vector<double>& shifts,
-        std::vector<double>& weights,
-        Gauge& gauge);
-    // Without cut cells.
-    Result Solve(
-        const Domain& domain,
-        const std::vector<double>& sites,
-        const std::vector<double>& targets,
-        const std::vector<double>& volumes,
-        const std::vector<double>& direction,
-        std::vector<double>& shifts,
-        std::vector<double>& weights,
-        Gauge& gauge)
-    {
-        return Solve(domain, sites, targets, volumes, direction, {}, shifts, weights, gauge);
-    }
-
-    // Stiffness alpha of the softened objective G_alpha, HUGE_VAL (the default) for G.
-    void SetSoftening(double alpha) { _alpha = alpha; }
-    // Linear term of the objective in the shifts (JointDual::SetLinearTerm; empty: none).
-    void SetLinearTerm(const std::vector<double>& b) { _linearTerm = b; }
-
-protected:
-    // Sets the border rows of the damped steps, and the gauge from the
-    // least-squares multipliers of the stationarity condition.
-    bool _ComputeStationarity(const JointDual& dual, const Vector& g, Vector& stationarity) override;
-
-private:
-    // Rows a, b_1, ..., b_d, c_1, ..., c_{b-1} of the constraint matrix C
-    // (eq:appendix-constraint-matrix).
-    void _BuildConstraints(
-        const JointDual& dual,
-        const std::vector<double>& direction,
-        const std::vector<CutCellSide>& sides);
-
-    std::vector<Vector> _rows;
-    Gauge               _gauge;
-    double              _alpha = HUGE_VAL;
-    std::vector<double> _linearTerm;
-};
 
 // Maximizes the volume dual F (latex/background.tex, eq:volume-dual) over the
 // weights: cells with the prescribed volumes.

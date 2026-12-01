@@ -3,8 +3,7 @@
 bnot_centroidal.py) to the final time T = 1, at two time steps, with:
   pp           Power Particles (cap_tol and cap_max_iters of param.txt);
   gm           Gallouet & Merigot (2018), stiffness kappa = 1/eps^2 with eps = 3 dt;
-  softened     our relaxed integrator, at two stiffnesses alpha (ALPHAS);
-  constrained  our constrained integrator (SHAKE).
+  softened     our softened integrator, at two stiffnesses alpha (ALPHAS).
 All integrators start from the same centroidal particles and run the same number of steps T / dt.
 
 Time steps: DTS = (0.01, 0.005), the 0.01 of the Power Particles inputs (param.txt) and half of it.
@@ -26,12 +25,12 @@ step (eq:softened-time-step allows alpha up to 4 / dt^2 - 1). ALPHAS = (0.028, 0
 Both run to T = 1 at both time steps on the uniform case.
 
 Each run writes <out>/dt<dt>/<case>/<run>/ (frame_NNNN.csv, energy.csv, run.txt), as runPP2D does,
-with <run> one of pp, gm, softened-a<alpha>, constrained. The parameter file of each time step is
+with <run> one of pp, gm, softened-a<alpha>. The parameter file of each time step is
 written to <out>/dt<dt>/param.txt.
 
 Usage (from the repository root; needs build/runPP2D):
   external/bourne/.venv/bin/python experiments/pp2d/run_experiments.py
-      [--dt 0.01 0.005] [--case uniform band2 radial] [--run pp gm softened constrained]
+      [--dt 0.01 0.005] [--case uniform band2 radial] [--run pp gm softened]
       [--alpha 0.028 0.003] [--final-time 1] [--out experiments/pp2d/runs] [--no-csv]
 """
 
@@ -52,11 +51,11 @@ CASES = {
     "band2": "band2_5k_4vort_centroidal.pp",
     "radial": "radial_5k_4vort_centroidal.pp",
 }
-RUNS = ("pp", "gm", "softened", "constrained")
+RUNS = ("pp", "gm", "softened")
 DTS = (0.01, 0.005)
 ALPHAS = (0.028, 0.003)
 GM_EPS_PER_DT = 3.0
-# Volume and shift tolerance of the Newton solve of every step (GM, relaxed, constrained; PP uses
+# Volume and shift tolerance of the Newton solve of every step (GM, softened; PP uses
 # cap_tol and cap_max_iters). The integrators' default, 1e-4, leaves the relaxed volume errors near
 # 1e-4; 1e-8 makes them comparable with GM's for about 45 % more Newton iterations.
 STEP_TOL = 1e-8
@@ -74,15 +73,14 @@ def commands(dt, alphas):
     """(run name, integrator options) of one time step."""
     eps = GM_EPS_PER_DT * dt
     out = [("pp", ["--integrator", "powerparticles"]),
-           ("gm", ["--integrator", "gm", "--stiffness", repr(1.0 / eps ** 2)])]
+           ("gm", ["--integrator", "gm", "--stiffness", repr(float(1.0 / eps ** 2))])]
     for a in alphas:
         # eq:softened-time-step, dt < 2 eps / sqrt(1 + alpha), with the default stiffness 1 / eps^2 = 1
         # of the softened runs below (no --stiffness).
         eps_softened = 1.0
         if not dt < 2.0 * eps_softened / np.sqrt(1.0 + a):
             sys.exit("dt %g outside the time-step bound for alpha %g" % (dt, a))
-        out.append(("softened-a%g" % a, ["--integrator", "softened", "--alpha", repr(a)]))
-    out.append(("constrained", ["--integrator", "constrained"]))
+        out.append(("softened-a%g" % a, ["--integrator", "softened", "--alpha", repr(float(a))]))
     return out
 
 

@@ -1,12 +1,14 @@
 #include "core/powerParticlesIntegrator.h"
 #include "core/domain.h"
-#include "core/geometry.h"
 #include "core/shiftedDiagram.h"
+#include "core/softenedIntegrator.h"
 #include "core/sparseCholesky.h"
 
+#include <Eigen/Dense>
 #include <Eigen/SparseCore>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace PP
@@ -18,17 +20,11 @@ namespace
 using Triplets = std::vector<Eigen::Triplet<double>>;
 
 // Facets of the 2015 code's operators: shared by two cells of positive
-// measure, with distinct sites.
+// measure, with distinct generators.
 bool
 _IsOperatorFacet(const PowerCells::Facet& F, double length)
 {
     return F._area > 0.0 and length > 0.0;
-}
-
-double
-_Length(const std::vector<double>& q, int i, int j, int dim)
-{
-    return std::sqrt(ComputeDistance2(&q[size_t(dim) * i], &q[size_t(dim) * j], dim));
 }
 
 // (x - b) . v
@@ -98,54 +94,54 @@ PowerParticlesIntegrator::_Build(
 void
 PowerParticlesIntegrator::ComputeDivergence(
     const ShiftedDiagram& diagram,
-    const std::vector<double>& q,
     const std::vector<double>& velocities,
     std::vector<double>& divergence) const
 {
     const int dim = _GetDimension();
+    const std::vector<double>& g = diagram.GetGenerators();
     divergence.assign(_volumes.size(), 0.0);
     for (size_t f = 0; f < diagram.GetNumFacets(); ++f) {
         const PowerCells::Facet& F = diagram.GetFacet(f);
-        const double l = _Length(q, F._i, F._j, dim);
+        const double l = diagram.GetGeneratorDistance(f);
         if (not _IsOperatorFacet(F, l)) {
             continue;
         }
         const double star = F._area / l;
         const double* b = F._centroid.data();
-        const double* qi = &q[size_t(dim) * F._i];
-        const double* qj = &q[size_t(dim) * F._j];
+        const double* gi = &g[size_t(dim) * F._i];
+        const double* gj = &g[size_t(dim) * F._j];
         const double* vi = &velocities[size_t(dim) * F._i];
         const double* vj = &velocities[size_t(dim) * F._j];
-        // dV_i/dq_j . v_j - dV_j/dq_i . v_i for cell i, and the converse for j.
-        const double t = star * (_Dot(qj, b, vj, dim) - _Dot(qi, b, vi, dim));
+        // dV_i/dg_j . v_j - dV_j/dg_i . v_i for cell i, and the converse for j.
+        const double t = star * (_Dot(gj, b, vj, dim) - _Dot(gi, b, vi, dim));
         divergence[F._i] += t;
         divergence[F._j] -= t;
     }
-    // Free surface: the ball of radius R_i about q_i moves with the site, so its
-    // arcs add dV_i/dq_i . v_i = |S_i| / R_i (b_S - q_i) . v_i.
+    // Free surface: the ball of radius R_i about g_i moves with the generator, so its
+    // arcs add dV_i/dg_i . v_i = |S_i| / R_i (b_S - g_i) . v_i.
     for (size_t k = 0; k < diagram.GetNumSurfaces(); ++k) {
         const PowerCells::Surface& S = diagram.GetSurface(k);
         const double R = diagram.GetSurfaceRadius(k);
         if (not (R > 0.0)) {
             continue;
         }
-        const double* qi = &q[size_t(dim) * S._i];
-        divergence[S._i] -= S._area / R * _Dot(qi, S._centroid.data(), &velocities[size_t(dim) * S._i], dim);
+        const double* gi = &g[size_t(dim) * S._i];
+        divergence[S._i] -= S._area / R * _Dot(gi, S._centroid.data(), &velocities[size_t(dim) * S._i], dim);
     }
 }
 
 void
 PowerParticlesIntegrator::ComputeGradient(
     const ShiftedDiagram& diagram,
-    const std::vector<double>& q,
     const std::vector<double>& pressures,
     std::vector<double>& gradient) const
 {
     const int dim = _GetDimension();
-    gradient.assign(q.size(), 0.0);
+    const std::vector<double>& g = diagram.GetGenerators();
+    gradient.assign(g.size(), 0.0);
     for (size_t f = 0; f < diagram.GetNumFacets(); ++f) {
         const PowerCells::Facet& F = diagram.GetFacet(f);
-        const double l = _Length(q, F._i, F._j, dim);
+        const double l = diagram.GetGeneratorDistance(f);
         if (not _IsOperatorFacet(F, l)) {
             continue;
         }
@@ -153,8 +149,8 @@ PowerParticlesIntegrator::ComputeGradient(
         const double* b = F._centroid.data();
         const double dp = pressures[F._i] - pressures[F._j];
         for (int c = 0; c < dim; ++c) {
-            gradient[size_t(dim) * F._i + c] += star * (q[size_t(dim) * F._i + c] - b[c]) * dp;
-            gradient[size_t(dim) * F._j + c] += star * (q[size_t(dim) * F._j + c] - b[c]) * (-dp);
+            gradient[size_t(dim) * F._i + c] += star * (g[size_t(dim) * F._i + c] - b[c]) * dp;
+            gradient[size_t(dim) * F._j + c] += star * (g[size_t(dim) * F._j + c] - b[c]) * (-dp);
         }
     }
     // Free surface: the adjoint of the arc terms of ComputeDivergence(), with the
@@ -167,7 +163,7 @@ PowerParticlesIntegrator::ComputeGradient(
         }
         for (int c = 0; c < dim; ++c) {
             gradient[size_t(dim) * S._i + c] +=
-                S._area / R * (q[size_t(dim) * S._i + c] - S._centroid[c]) * pressures[S._i];
+                S._area / R * (g[size_t(dim) * S._i + c] - S._centroid[c]) * pressures[S._i];
         }
     }
 }
@@ -178,12 +174,11 @@ PowerParticlesIntegrator::_ApplyPressure(const ShiftedDiagram& diagram, Particle
 {
     const int dim = _GetDimension();
     const int n = int(_volumes.size());
-    const std::vector<double>& q = state._positions;
-    const std::vector<double>& w = state._weights;
+    const std::vector<double>& lambda = diagram.GetShiftedWeights();
     const double eps = _GetRegularization();
 
     std::vector<double> divergence;
-    ComputeDivergence(diagram, q, state._velocities, divergence);
+    ComputeDivergence(diagram, state._velocities, divergence);
 
     // rho_i = mass / volume, mass = Vbar (unit rest density).
     std::vector<double> rho(static_cast<size_t>(n));
@@ -198,12 +193,12 @@ PowerParticlesIntegrator::_ApplyPressure(const ShiftedDiagram& diagram, Particle
     Triplets L;
     for (size_t f = 0; f < diagram.GetNumFacets(); ++f) {
         const PowerCells::Facet& F = diagram.GetFacet(f);
-        const double l = _Length(q, F._i, F._j, dim);
+        const double l = diagram.GetGeneratorDistance(f);
         if (not _IsOperatorFacet(F, l)) {
             continue;
         }
-        const double dij = 0.5 * (l + (w[F._i] - w[F._j]) / l);
-        const double dji = 0.5 * (l + (w[F._j] - w[F._i]) / l);
+        const double dij = 0.5 * (l + (lambda[F._i] - lambda[F._j]) / l);
+        const double dji = 0.5 * (l + (lambda[F._j] - lambda[F._i]) / l);
         double ratio = (dij + dji) / (rho[F._i] * dij + rho[F._j] * dji);
         if (ratio < 0.0) {
             ratio = 2.0 / (rho[F._i] + rho[F._j]);
@@ -235,7 +230,7 @@ PowerParticlesIntegrator::_ApplyPressure(const ShiftedDiagram& diagram, Particle
     state._pressures.assign(p.data(), p.data() + n);
 
     std::vector<double> gradient;
-    ComputeGradient(diagram, q, state._pressures, gradient);
+    ComputeGradient(diagram, state._pressures, gradient);
     for (int i = 0; i < n; ++i) {
         for (int c = 0; c < dim; ++c) {
             state._velocities[size_t(dim) * i + c] -= dt * gradient[size_t(dim) * i + c] / _volumes[i];
@@ -245,10 +240,63 @@ PowerParticlesIntegrator::_ApplyPressure(const ShiftedDiagram& diagram, Particle
 }
 
 void
+PowerParticlesIntegrator::_RemapVelocities(const ShiftedDiagram& diagram, ParticleState& state, double beta) const
+{
+    // J_i minimizes sum_j (A_ij / l_ij) |v_j - v_i - J (q_j - q_i)|^2 over the neighbours j of cell i,
+    // i.e. J_i = B_i M_i^{-1} with M_i = sum w dq dq^T and B_i = sum w dv dq^T, exact for linear fields.
+    const int dim = _GetDimension();
+    const int n = int(_volumes.size());
+    const std::vector<double>& q = state._positions;
+    const std::vector<double>& g = diagram.GetGenerators();
+    const std::vector<double>& v = state._velocities;
+    std::vector<Eigen::MatrixXd> M(size_t(n), Eigen::MatrixXd::Zero(dim, dim));
+    std::vector<Eigen::MatrixXd> B(size_t(n), Eigen::MatrixXd::Zero(dim, dim));
+    for (size_t f = 0; f < diagram.GetNumFacets(); ++f) {
+        const PowerCells::Facet& F = diagram.GetFacet(f);
+        const double l = diagram.GetGeneratorDistance(f);
+        if (not _IsOperatorFacet(F, l)) {
+            continue;
+        }
+        Eigen::VectorXd dq(dim), dv(dim);
+        for (int c = 0; c < dim; ++c) {
+            dq[c] = g[size_t(dim) * F._j + c] - g[size_t(dim) * F._i + c];
+            dv[c] = v[size_t(dim) * F._j + c] - v[size_t(dim) * F._i + c];
+        }
+        const double w = F._area / l;
+        // The pair contributes (dq, dv) to i and (-dq, -dv) to j, with the same outer products.
+        M[F._i] += w * dq * dq.transpose();
+        M[F._j] += w * dq * dq.transpose();
+        B[F._i] += w * dv * dq.transpose();
+        B[F._j] += w * dv * dq.transpose();
+    }
+    std::vector<double> remapped = v;
+    for (int i = 0; i < n; ++i) {
+        Eigen::LDLT<Eigen::MatrixXd> ldlt(M[i]);
+        if (ldlt.info() != Eigen::Success or not (ldlt.vectorD().minCoeff() > 0.0)) {
+            continue;  // fewer than dim independent neighbours: no remap
+        }
+        const Eigen::MatrixXd J = ldlt.solve(B[i].transpose()).transpose();
+        const double* c = diagram.GetCentroid(i);
+        Eigen::VectorXd d(dim);
+        for (int k = 0; k < dim; ++k) {
+            d[k] = beta * (c[k] - q[size_t(dim) * i + k]);
+        }
+        const Eigen::VectorXd dv = J * d;
+        for (int k = 0; k < dim; ++k) {
+            remapped[size_t(dim) * i + k] += dv[k];
+        }
+    }
+    state._velocities = std::move(remapped);
+}
+
+void
 PowerParticlesIntegrator::_Advect(const ShiftedDiagram& diagram, ParticleState& state, double dt, Result& res) const
 {
     const int dim = _GetDimension();
     const double beta = _options._centroidBlend;
+    if (_options._remapVelocities) {
+        _RemapVelocities(diagram, state, beta);
+    }
     for (size_t i = 0; i < _volumes.size(); ++i) {
         double* q = &state._positions[size_t(dim) * i];
         const double* c = diagram.GetCentroid(int(i));
@@ -300,9 +348,9 @@ PowerParticlesIntegrator::_SolveWeights(ParticleState& state, ShiftedDiagram& di
     }
     if (_domain.HasFreeSurface() and diagram.GetNumEmptyCells() > 0) {
         isolated();
-    }
-    if (not _Build(q, w, diagram, res._error)) {
-        return false;
+        if (not _Build(q, w, diagram, res._error)) {
+            return false;
+        }
     }
     auto valid = [&](const ShiftedDiagram& d) { return d.GetNumEmptyCells() == 0; };
     if (not valid(diagram)) {
@@ -328,7 +376,7 @@ PowerParticlesIntegrator::_SolveWeights(ParticleState& state, ShiftedDiagram& di
         Triplets H;
         for (size_t f = 0; f < diagram.GetNumFacets(); ++f) {
             const PowerCells::Facet& F = diagram.GetFacet(f);
-            const double l = _Length(q, F._i, F._j, dim);
+            const double l = diagram.GetGeneratorDistance(f);
             if (not _IsOperatorFacet(F, l)) {
                 continue;
             }
@@ -392,6 +440,38 @@ PowerParticlesIntegrator::Initialize(ParticleState& state) const
     return res;
 }
 
+bool
+PowerParticlesIntegrator::_SolveGaDiagram(ParticleState& state, ShiftedDiagram& diagram, Result& res) const
+{
+    std::vector<double> p, lambda, shifts, weights;
+    _GetDiagram(state, p, lambda);
+    if (_options._fDiagram and _options._acceptCapped) {
+        // From the previous diagram at the sites; the last iterate when the iteration cap stops it.
+        shifts = state._shifts;
+        weights = state._weights;
+        SoftenedSolver solver(_params._solver);
+        res._solve = solver.Solve(_domain, state._positions, state._positions, _volumes, _options._alpha, shifts,
+                                  weights);
+        res._iterations = res._solve._iterations;
+        res._status = DualSolver::GetStatusString(res._solve._status);
+        if (not res._solve.HasConverged() and res._solve._status != DualSolver::Status::MaxIterations) {
+            res._error = res._solve._error;
+            return false;
+        }
+    } else if (not SolveSoftenedDiagram(_domain, state._positions, _volumes, _options._alpha, _params._solver, lambda,
+                                        shifts, weights, res)) {
+        return false;
+    }
+    diagram = res._solve._diagram;
+    if (diagram.GetNumEmptyCells() > 0) {
+        res._error = "The G_alpha diagram of the particles has empty cells.";
+        return false;
+    }
+    state._shifts = std::move(shifts);
+    state._weights = std::move(weights);
+    return true;
+}
+
 Integrator::Result
 PowerParticlesIntegrator::Step(ParticleState& state, double dt) const
 {
@@ -400,29 +480,70 @@ PowerParticlesIntegrator::Step(ParticleState& state, double dt) const
     if (not _Prepare(state, next, res)) {
         return res;
     }
-    // The diagram of the step: the sites with their weights, no shifts (the
-    // power weights w + |u|^2 of the state).
-    std::vector<double> p, lambda;
-    _GetDiagram(next, p, lambda);
-    next._shifts.assign(next._positions.size(), 0.0);
-    next._weights = lambda;
     ShiftedDiagram diagram;
-    if (not _Build(next._positions, next._weights, diagram, res._error)) {
-        return res;
+    const auto solveStart = std::chrono::steady_clock::now();
+    if (_options._gaDiagram) {
+        // The diagram of the step: the maximizer of G_alpha at the sites, with its shifts.
+        if (not _SolveGaDiagram(next, diagram, res)) {
+            return res;
+        }
+    } else if (_options._fDiagram) {
+        // The diagram of the step: the maximizer of F at the sites, no shifts, warm-started from the
+        // power weights lambda = w + |u|^2 of the state; from zero weights if that fails.
+        std::vector<double> p, lambda;
+        _GetDiagram(next, p, lambda);
+        VolumeSolver solver(_params._solver);
+        res._iterations = 0;
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            next._weights = attempt == 0 ? lambda : std::vector<double>();
+            res._solve = solver.Solve(_domain, next._positions, _volumes, next._weights);
+            res._iterations += res._solve._iterations;
+            if (res._solve.HasConverged() or
+                (_options._acceptCapped and res._solve._status == DualSolver::Status::MaxIterations)) {
+                break;
+            }
+        }
+        res._status = DualSolver::GetStatusString(res._solve._status);
+        const bool capped = _options._acceptCapped and res._solve._status == DualSolver::Status::MaxIterations;
+        if (not res._solve.HasConverged() and not capped) {
+            res._error = res._solve._error;
+            return res;
+        }
+        next._shifts.assign(next._positions.size(), 0.0);
+        diagram = res._solve._diagram;
+    } else {
+        // The diagram of the step: the sites with their weights, no shifts (the
+        // power weights w + |u|^2 of the state).
+        std::vector<double> p, lambda;
+        _GetDiagram(next, p, lambda);
+        next._shifts.assign(next._positions.size(), 0.0);
+        next._weights = lambda;
+        if (not _Build(next._positions, next._weights, diagram, res._error)) {
+            return res;
+        }
+        if (diagram.GetNumEmptyCells() > 0) {
+            res._error = "The power diagram of the particles has empty cells.";
+            return res;
+        }
     }
-    if (diagram.GetNumEmptyCells() > 0) {
-        res._error = "The power diagram of the particles has empty cells.";
-        return res;
-    }
+    res._diagramSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - solveStart).count();
+    // The residual of the step's diagram at its sites q^k, before the pressure and the advection.
+    double residual = 0.0, gap = 0.0;
+    _CentroidResidual(diagram, next._positions, residual, gap);
     _ApplyGravity(next._velocities, dt);
     if (not _ApplyPressure(diagram, next, dt, res)) {
         return res;
     }
     _Advect(diagram, next, dt, res);
-    if (not _SolveWeights(next, diagram, res)) {
+    if (_options._gaDiagram or _options._fDiagram) {
+        // No weight solve: the next step solves G_alpha (or F) at the advected sites, and the state holds
+        // the diagram of this step at them (u = p - q, w = lambda - |u|^2), as the softened integrator.
+        _SetDiagram(next, diagram.GetGenerators(), diagram.GetShiftedWeights());
+    } else if (not _SolveWeights(next, diagram, res)) {
         return res;
     }
     _Finish(diagram, next, res);
+    _SetCentroidResidual(residual, gap, res);
     // Converged when the volumes are within the 2015 tolerance (or, with
     // tolerance 0, when the fixed number of Newton steps was done).
     res._converged = true;

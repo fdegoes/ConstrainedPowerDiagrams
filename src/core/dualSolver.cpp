@@ -2,8 +2,6 @@
 #include "core/domain.h"
 #include "core/geometry.h"
 
-#include <Eigen/Dense>
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -165,7 +163,6 @@ DualSolver::_Factorize(const JointDual& dual, const ShiftedDiagram& diagram, Res
     const auto t0 = std::chrono::steady_clock::now();
     dual.GetNegatedHessian(diagram, _params._regularization, _N);
     res._hessianSeconds += _Seconds(t0);
-    _borderRows.clear();
     const auto t1 = std::chrono::steady_clock::now();
     // The damped matrices N + mu D^2 share the pattern of N (its diagonal
     // is stored): one symbolic analysis per iteration.
@@ -241,58 +238,7 @@ DualSolver::_TakeLineSearchStep(const JointDual& dual, const Vector& g, const Ve
 double
 DualSolver::_ComputeTrialResidual(const JointDual& dual, const Vector& g) const
 {
-    if (_borderRows.empty()) {
-        return dual.GetResidual(g);
-    }
-    // Residual of g - 2 C^T nu with nu minimizing it in the least-squares
-    // sense, as at the current iterate (_ComputeStationarity()).
-    Eigen::VectorXd nu;
-    Vector stationarity;
-    if (not _ProjectOutRows(_borderRows, _borderMetric, g, nu, stationarity)) {
-        return HUGE_VAL;
-    }
-    return dual.GetResidual(stationarity);
-}
-
-bool
-DualSolver::_ProjectOutRows(
-    const std::vector<Vector>& rows,
-    const Vector& metric,
-    const Vector& g,
-    Eigen::VectorXd& nu,
-    Vector& stationarity) const
-{
-    const int m = int(rows.size());
-    Eigen::MatrixXd G(m, m);
-    Eigen::VectorXd r(m);
-    for (int k = 0; k < m; ++k) {
-        const Vector wk = metric.cwiseProduct(rows[k]);
-        r[k] = wk.dot(g);
-        for (int l = 0; l < m; ++l) {
-            G(k, l) = 2.0 * wk.dot(rows[l]);
-        }
-    }
-    const Eigen::LDLT<Eigen::MatrixXd> ldlt(G);
-    if (ldlt.info() != Eigen::Success) {
-        return false;
-    }
-    nu = ldlt.solve(r);
-    stationarity = g;
-    for (int k = 0; k < m; ++k) {
-        stationarity -= 2.0 * nu[k] * rows[k];
-    }
-    return true;
-}
-
-bool
-DualSolver::_ComputeUndampedMultipliers(const std::vector<Vector>& rows, const Vector& g, Eigen::VectorXd& nu)
-{
-    _llt.factorize(_N);
-    if (_llt.info() != Eigen::Success) {
-        return false;
-    }
-    Vector dz, stationarity;
-    return _ComputeBorderedStep(rows, g, dz, nu, stationarity);
+    return dual.GetResidual(g);
 }
 
 bool
@@ -319,14 +265,8 @@ DualSolver::_ComputeDampedStep(const JointDual& dual, const Vector& g, double mu
     if (_llt.info() != Eigen::Success) {
         return false;
     }
-    if (_borderRows.empty()) {
-        p = _SolveFactorized(g);
-        return true;
-    }
-    const std::vector<Vector> rows = _borderRows;
-    Eigen::VectorXd nu;
-    Vector stationarity;
-    return _ComputeBorderedStep(rows, g, p, nu, stationarity);
+    p = _SolveFactorized(g);
+    return true;
 }
 
 bool
@@ -650,178 +590,6 @@ MakeJointStart(
         }
         weights[i] = w;
     }
-    return res;
-}
-
-void
-ConstrainedJointSolver::_BuildConstraints(
-    const JointDual& dual,
-    const std::vector<double>& direction,
-    const std::vector<CutCellSide>& sides)
-{
-    // a = ({Vbar_i p_i}, 0), b_j = ({Vbar_i e_j}, 0) and
-    // c_B = ({Vbar_i (p_i - p_{c_B})}, 0), zero on the weights.
-    const int dim = dual.GetDimension();
-    const int s = dual.GetStride();
-    const std::vector<double>& volumes = dual.GetVolumes();
-    _rows.assign(dim + 1 + sides.size(), Vector::Zero(dual.GetNumVariables()));
-    for (int i = 0; i < dual.GetNumSites(); ++i) {
-        for (int c = 0; c < dim; ++c) {
-            _rows[0][s * i + c] = volumes[i] * direction[dim * i + c];
-            _rows[1 + c][s * i + c] = volumes[i];
-        }
-    }
-    for (size_t l = 0; l < sides.size(); ++l) {
-        Vector& row = _rows[dim + 1 + l];
-        const int cut = sides[l]._cut;
-        for (int i : sides[l]._side) {
-            for (int c = 0; c < dim; ++c) {
-                row[s * i + c] = volumes[i] * (direction[dim * i + c] - direction[dim * cut + c]);
-            }
-        }
-    }
-}
-
-bool
-DualSolver::_ComputeBorderedStep(
-    const std::vector<Vector>& rows,
-    const Vector& g,
-    Vector& dz,
-    Eigen::VectorXd& nu,
-    Vector& stationarity)
-{
-    _borderRows = rows;
-    // One solve per row plus one for g, sharing the factorization of N
-    // (eq:flow-constrained-elimination-solve).
-    const int m = int(rows.size());
-    const Vector z0 = _SolveFactorized(g);
-    std::vector<Vector> zc(m);
-    for (int k = 0; k < m; ++k) {
-        zc[k] = _SolveFactorized(2.0 * rows[k]);
-    }
-
-    // Multipliers from C dz = 0 (eq:flow-constrained-elimination-gauge).
-    Eigen::MatrixXd G(m, m);
-    Eigen::VectorXd r(m);
-    for (int k = 0; k < m; ++k) {
-        r[k] = rows[k].dot(z0);
-        for (int l = 0; l < m; ++l) {
-            G(k, l) = rows[k].dot(zc[l]);
-        }
-    }
-    const Eigen::LDLT<Eigen::MatrixXd> ldlt(G);
-    if (ldlt.info() != Eigen::Success) {
-        return false;
-    }
-    nu = ldlt.solve(r);
-
-    // dz = z0 - sum_k nu_k zc_k (eq:flow-constrained-elimination-update)
-    // and the stationarity residual g - 2 C^T nu.
-    dz = z0;
-    stationarity = g;
-    for (int k = 0; k < m; ++k) {
-        dz -= nu[k] * zc[k];
-        stationarity -= 2.0 * nu[k] * rows[k];
-    }
-    return true;
-}
-
-bool
-ConstrainedJointSolver::_ComputeStationarity(const JointDual& dual, const Vector& g, Vector& stationarity)
-{
-    // The damped steps that follow are bordered by C; the multipliers of the
-    // stationarity condition, by least squares, give the gauge, which is the
-    // one of the solution at convergence (g = 2 C^T nu there).
-    // Metric 1 / Vbar_i on the shifts: the residual g_u_i / (2 Vbar_i) is the
-    // gap between the centroid and the particle of the correction
-    // (eq:flow-shake-step-corr), so that sum_i Vbar_i times this gap, i.e.
-    // the momentum change, vanishes with the translation rows. The weights
-    // have no rows.
-    Vector metric = Vector::Ones(dual.GetNumVariables());
-    const int s = dual.GetStride(), dim = dual.GetDimension();
-    for (int i = 0; i < dual.GetNumSites(); ++i) {
-        for (int c = 0; c < dim; ++c) {
-            metric[s * i + c] = 1.0 / dual.GetVolumes()[size_t(i)];
-        }
-    }
-    _SetBorderRows(_rows, metric);
-    Eigen::VectorXd nu;
-    if (not _ProjectOutRows(_rows, metric, g, nu, stationarity)) {
-        return false;
-    }
-    _gauge._dilation = nu[0];
-    _gauge._translation.assign(nu.data() + 1, nu.data() + 1 + dim);
-    _gauge._arms.assign(nu.data() + 1 + dim, nu.data() + nu.size());
-    return true;
-}
-
-DualSolver::Result
-ConstrainedJointSolver::Solve(
-    const Domain& domain,
-    const std::vector<double>& sites,
-    const std::vector<double>& targets,
-    const std::vector<double>& volumes,
-    const std::vector<double>& direction,
-    const std::vector<CutCellSide>& sides,
-    std::vector<double>& shifts,
-    std::vector<double>& weights,
-    Gauge& gauge)
-{
-    std::string err;
-    if (not _CheckDualInputs(domain, sites, targets, volumes, err)) {
-        return _MakeInputError(err);
-    }
-    if (direction.size() != sites.size() or not AreAllFinite(direction)) {
-        return _MakeInputError("The direction must have one finite point per site.");
-    }
-    const int numSites = int(volumes.size());
-    for (const CutCellSide& side : sides) {
-        if (side._cut < 0 or side._cut >= numSites or side._side.empty()) {
-            return _MakeInputError("Every cut cell must be a site and have a non-empty side.");
-        }
-        for (int i : side._side) {
-            if (i < 0 or i >= numSites or i == side._cut) {
-                return _MakeInputError("The side of a cut cell must hold other sites.");
-            }
-        }
-    }
-    JointDual dual(domain, sites, targets, volumes, _alpha, JointDual::Unknowns::ShiftsAndWeights);
-    dual.SetLinearTerm(_linearTerm);
-    Vector z = _PackInitial(dual, shifts, weights);
-    _BuildConstraints(dual, direction, sides);
-
-    // The Newton steps keep C z constant, so the start must satisfy C z = 0.
-    double violation = 0.0;
-    for (const Vector& row : _rows) {
-        violation = std::max(violation, std::fabs(row.dot(z)));
-    }
-    if (violation > 1e-12 * domain.GetVolume() * (1.0 + z.lpNorm<Eigen::Infinity>())) {
-        return _MakeInputError("The initial shifts do not satisfy the linear constraints.");
-    }
-
-    _gauge = Gauge();
-    Result res = _Solve(dual, z);
-    if (res.HasConverged()) {
-        // The gauge of the correction from the undamped bordered Newton step
-        // at the solution (eq:flow-constrained-elimination-gauge), once per
-        // solve: unlike the least-squares multipliers of the iterations, it
-        // carries the second-order term of the step, so that the correction
-        // keeps the momentum to the accuracy of the step rather than to the
-        // tolerance of the solve.
-        Vector g;
-        dual.GetGradient(z, res._diagram, g);
-        Eigen::VectorXd nu;
-        if (_ComputeUndampedMultipliers(_rows, g, nu)) {
-            const int dim = dual.GetDimension();
-            _gauge._dilation = nu[0];
-            _gauge._translation.assign(nu.data() + 1, nu.data() + 1 + dim);
-            _gauge._arms.assign(nu.data() + 1 + dim, nu.data() + nu.size());
-        } else {
-            res._status = Status::FactorizationFailed;
-        }
-    }
-    dual.Unpack(z, shifts, weights);
-    gauge = _gauge;
     return res;
 }
 

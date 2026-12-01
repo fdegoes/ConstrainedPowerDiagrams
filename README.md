@@ -277,19 +277,17 @@ pieces:
   blocks.
 - `DualSolver`: Newton's method on these objectives. `VolumeSolver` (F) takes
   the Newton step with a backtracking line search; the other solvers
-  (`CentroidSolver`, `JointSolver`, `SoftenedSolver`, `ConstrainedJointSolver`)
+  (`CentroidSolver`, `JointSolver`, `SoftenedSolver`)
   use Levenberg–Marquardt, `(N + μ diag(N)) p = g`, with Nielsen's update of
   `μ`. Steps are accepted when no cell is empty and the objective increases;
   the solve converges only when the residual is at most the tolerance.
-  `ConstrainedJointSolver` borders the step with the linear constraints of the
-  constrained integrator (`latex/appendix-bordered.tex`).
 - `MakeJointStart`: the start of an `H` solve, an `F` solve at the generators
   `(1 − s) q + s c̄` written as multipliers of `H`. `s = 0.5` is the most robust
   for static solves; the integrators use `s = 0`.
 
 `CentroidalDiagram` builds a centroidal power diagram with prescribed volumes
-(Lloyd iterations on `F`), the initial state of `ConstrainedIntegrator` and
-`PenaltyIntegrator` (`latex/flow.tex`).
+(Lloyd iterations on `F`), the initial state of `SoftenedIntegrator` and
+`PowerParticlesIntegrator` (`latex/flow.tex`).
 
 ## Feasible volumes (`src/core/feasibleVolumes.h`)
 

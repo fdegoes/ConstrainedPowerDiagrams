@@ -3,11 +3,10 @@
 Runs the 2D examples of the original Power Particles code
 (`~/Documents/Projects/Before2015/pp/data/2D`) with any of our integrators
 (`src/core/integrator.h`), to reproduce Power Particles and compare it with
-the constrained, softened and GM schemes.
+the softened and GM schemes.
 
-For now only the fluid-only cases, in which the fluid fills the domain, are
-supported: no free surface (air particles), no solids, no viscosity
-(`notes/viscosity.md`).
+The fluid either fills the domain or has a free surface (`--free-surface`, the
+cells clipped by balls); no solids and no viscosity.
 
 ## Files
 
@@ -52,9 +51,6 @@ volumes drift, and none of our schemes reproduces that. The stored target volume
   diagram (Lloyd, `--lloydtol`, 1e-6 in `run_examples.py`), so its frame 0 no
   longer matches pp2.
 - `gm`: its own `Initialize()`, at the loaded positions.
-- `constrained`: not run by default. Its Lloyd start does not reach 1e-9 on
-  5000 particles, and with a looser start (`--lloydtol 1e-6`) its first step
-  reaches the iteration cap.
 
 ## Comparison with the original pp2
 

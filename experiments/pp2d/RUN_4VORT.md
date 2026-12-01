@@ -1,9 +1,9 @@
-# Plan: four-vortex experiments (PP, GM, constrained, relaxed) on the Linux machine
+# Plan: four-vortex experiments (PP, GM, softened) on the Linux machine
 
 Hand this file to a Claude Code session on the Linux machine ("execute
 experiments/pp2d/RUN_4VORT.md"). It runs the three four-vortex examples
 (uniform, band2, radial; Power Particles inputs made centroidal with BNOT)
-with four integrators. The inputs are already in the repository
+with three integrators. The inputs are already in the repository
 (`experiments/pp2d/yesweights/`), so BNOT does not need to run again.
 
 Follow the environment steps of `benchmarks/OVERNIGHT_LINUX_PLAN.md` first
@@ -31,7 +31,7 @@ original `uniform_5k.pp`, `radial_5k.pp`, `band2_5k_4vort.pp`.
 
 If `build/runPP2D` is missing: `cmake --build build --target runPP2D`.
 
-## 2. Run the four integrators on the three cases (100 frames)
+## 2. Run the three integrators on the three cases (100 frames)
 
 ```sh
 nohup external/bourne/.venv/bin/python experiments/pp2d/run_experiments.py \
@@ -39,7 +39,7 @@ nohup external/bourne/.venv/bin/python experiments/pp2d/run_experiments.py \
 ```
 
 The script runs, for each case: `powerparticles`, `gm` (stiffness 1),
-`constrained`, and `softened` with alpha = 0.028 (the rule explained in
+and `softened` with alpha = 0.028 (the rule explained in
 `run_experiments.py`). It starts all of them from the
 same centroidal particles, with the start tolerance `--lloydtol 1e-6`. It
 checks the time-step bound before the relaxed runs. Outputs: `experiments/pp2d/runs/<case>/<integrator>/`
@@ -51,7 +51,6 @@ Expected from the Mac run (for comparison, not a requirement):
 |---|---|---|---|
 | powerparticles | 100 frames, max volume error 3.9e-3 | 100 frames, 2.5e-2 | 100 frames, 2.2e-2 |
 | gm | 100 frames, 6.4e-7 | 100 frames, 4.2e-7 | 100 frames, 2.6e-6 |
-| constrained | fails at frame 1 (max iterations) | same | same |
 | softened, alpha = 0.028 | 100 frames, 3.3e-7 | 100 frames, 4.8e-6 | 100 frames, 2.0e-5 |
 
 Send me the log, and report any difference from this table.
