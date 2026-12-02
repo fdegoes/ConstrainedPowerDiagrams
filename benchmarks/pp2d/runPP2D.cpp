@@ -726,6 +726,26 @@ _Main(int argc, char** argv)
                 gradErr[size_t(k)] = {std::fabs(fd - g[k]) / std::max(gScale, 1e-300), k};
                 hessErr[size_t(k)] = {col.lpNorm<Eigen::Infinity>() / std::max(nScale, 1e-300), k};
             }
+            if (start == 0) {
+                // Newton direction of the maximization at the start: d = N^{-1} g (N = negated Hessian, positive
+                // definite). Along d the value must increase with slope g.d; the finite differences of the value
+                // at the start of the step show whether the Hessian is consistent with the gradient.
+                PP::SparseCholesky ldlt(dual.GetStride());
+                ldlt.compute(N);
+                const PP::JointDual::Vector dir = ldlt.solve(g);
+                const double slope = g.dot(dir), base = dual.GetValue(z, d);
+                std::printf("== Newton direction: |d| %.3e, predicted slope g.d %.6e (N solve residual %.1e)\n",
+                            dir.norm(), slope, (N * dir - g).norm() / std::max(g.norm(), 1e-300));
+                for (double t : {1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8}) {
+                    PP::JointDual::Vector zt = z + t * dir, zb = z - t * dir;
+                    PP::ShiftedDiagram dt, db;
+                    dual.Build(zt, dt, berr);
+                    dual.Build(zb, db, berr);
+                    const double up = dual.GetValue(zt, dt) - base, down = dual.GetValue(zb, db) - base;
+                    std::printf("  t %.0e: value change along +d %+.6e (slope %+.6e), along -d %+.6e (slope %+.6e), predicted t g.d %+.6e\n",
+                                t, up, up / t, down, -down / t, t * slope);
+                }
+            }
             auto report = [&](std::vector<std::pair<double, int>>& e, const char* what) {
                 std::sort(e.begin(), e.end(), std::greater<>());
                 double worst[2][3] = {{0, 0, 0}, {0, 0, 0}};  // [u or w][interior, surface, wall]
