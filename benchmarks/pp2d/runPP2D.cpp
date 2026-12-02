@@ -42,6 +42,7 @@
 #include "core/geogramContext.h"
 #include "core/gmIntegrator.h"
 #include "core/integrator.h"
+#include "core/jointDual.h"
 #include "core/shiftedDiagram.h"
 #include "core/softenedIntegrator.h"
 #include "core/sparseCholesky.h"
@@ -376,6 +377,7 @@ _Main(int argc, char** argv)
     bool freeSurface = false;
     bool writeFrames = true, writeEnergy = true;
     bool fResidual = false;
+    std::string checkFrame;  // --check-derivatives FRAME: diagnosis of the G_alpha problem of that frame
     double shiftTolerance = 0.0;  // > 0: --shifttol, applied after --volumetol
     PP::IntegratorOptions options;
     Integrator::Parameters params;
@@ -491,6 +493,8 @@ _Main(int argc, char** argv)
             ok = _ParseDouble(v, params._solver._stretchLimit);  // 0 disables the fraction-to-the-boundary rule
         } else if (a == "--pairreg") {
             ok = _ParseDouble(v, params._solver._pairRegularizationRadius);  // 0 disables the pair regularization
+        } else if (a == "--check-derivatives") {
+            checkFrame = v;  // a frame CSV of a GMa run; with --alpha
         } else if (a == "--shifttol") {
             ok = _ParseDouble(v, shiftTolerance) and shiftTolerance > 0.0;  // the centroid tolerance alone
         } else if (a == "--gastart") {
@@ -602,6 +606,122 @@ _Main(int argc, char** argv)
         }
     }
 
+    if (not checkFrame.empty()) {
+        // The G_alpha problem the next step of a GMa run would solve: sites and targets at the
+        // positions x of the frame, from the frame's shifts and weights (the previous diagram at the
+        // moved sites) and from u = 0 with its power weights. The gradient and the negated Hessian
+        // are compared with central differences of the value and of the gradient, variable by
+        // variable; the worst variables are listed with their cell (free surface, near a wall).
+        std::ifstream in(checkFrame);
+        std::string line;
+        std::getline(in, line);
+        std::vector<double> q, u, w;
+        while (std::getline(in, line)) {
+            std::stringstream ss(line);
+            std::string f;
+            std::vector<double> row;
+            while (std::getline(ss, f, ',')) {
+                row.push_back(std::stod(f));
+            }
+            q.insert(q.end(), {row[0], row[1]});
+            u.insert(u.end(), {row[4], row[5]});
+            w.push_back(row[6]);
+        }
+        if (q.size() != 2 * volumes.size()) {
+            std::cerr << checkFrame << ": " << q.size() / 2 << " particles, expected " << volumes.size() << std::endl;
+            return 2;
+        }
+        const size_t n = volumes.size();
+        const double h = std::sqrt(domain.GetVolume() / double(n));
+        double lo[2] = {1e300, 1e300}, hi[2] = {-1e300, -1e300};
+        for (size_t k = 0; k < loop.size() / 2; ++k) {
+            for (int c = 0; c < 2; ++c) {
+                lo[c] = std::min(lo[c], loop[2 * k + c]);
+                hi[c] = std::max(hi[c], loop[2 * k + c]);
+            }
+        }
+        PP::JointDual dual(domain, q, q, volumes, options._alpha, PP::JointDual::Unknowns::ShiftsAndWeights);
+        std::vector<double> u0(u.size(), 0.0), w0(n);
+        for (size_t i = 0; i < n; ++i) {
+            w0[i] = w[i] + u[2 * i] * u[2 * i] + u[2 * i + 1] * u[2 * i + 1];
+        }
+        for (int start = 0; start < 2; ++start) {
+            const PP::JointDual::Vector z = start == 0 ? dual.Pack(u, w) : dual.Pack(u0, w0);
+            PP::ShiftedDiagram d;
+            std::string berr;
+            if (not dual.Build(z, d, berr)) {
+                std::cerr << "build failed: " << berr << std::endl;
+                return 2;
+            }
+            std::vector<int> surface(n, 0);
+            for (size_t k = 0; k < d.GetNumSurfaces(); ++k) {
+                surface[size_t(d.GetSurface(k)._i)] = 1;
+            }
+            PP::JointDual::Vector g;
+            dual.GetGradient(z, d, g);
+            PP::JointDual::SparseMatrix N;
+            dual.GetNegatedHessian(d, 0.0, N);
+            const int m = dual.GetNumVariables(), stride = dual.GetStride();
+            const double step = 1e-8;
+            std::vector<std::pair<double, int>> gradErr{static_cast<size_t>(m)}, hessErr{static_cast<size_t>(m)};
+            double gScale = 0.0, nScale = 0.0;
+            for (int k = 0; k < m; ++k) {
+                gScale = std::max(gScale, std::fabs(g[k]));
+            }
+            for (int k = 0; k < N.outerSize(); ++k) {
+                for (PP::JointDual::SparseMatrix::InnerIterator it(N, k); it; ++it) {
+                    nScale = std::max(nScale, std::fabs(it.value()));
+                }
+            }
+            for (int k = 0; k < m; ++k) {
+                PP::JointDual::Vector zp = z, zm = z;
+                zp[k] += step;
+                zm[k] -= step;
+                PP::ShiftedDiagram dp, dm;
+                dual.Build(zp, dp, berr);
+                dual.Build(zm, dm, berr);
+                PP::JointDual::Vector gp, gm;
+                dual.GetGradient(zp, dp, gp);
+                dual.GetGradient(zm, dm, gm);
+                const double fd = (dual.GetValue(zp, dp) - dual.GetValue(zm, dm)) / (2 * step);
+                PP::JointDual::Vector col = (gp - gm) / (2 * step);
+                for (PP::JointDual::SparseMatrix::InnerIterator it(N, k); it; ++it) {
+                    col[it.row()] += it.value();  // FD of the gradient + N column (N is the negated Hessian)
+                }
+                gradErr[size_t(k)] = {std::fabs(fd - g[k]) / std::max(gScale, 1e-300), k};
+                hessErr[size_t(k)] = {col.lpNorm<Eigen::Infinity>() / std::max(nScale, 1e-300), k};
+            }
+            auto report = [&](std::vector<std::pair<double, int>>& e, const char* what) {
+                std::sort(e.begin(), e.end(), std::greater<>());
+                double worst[2][3] = {{0, 0, 0}, {0, 0, 0}};  // [u or w][interior, surface, wall]
+                for (const auto& p : e) {
+                    const size_t i = size_t(p.second / stride);
+                    const int type = p.second % stride == stride - 1 ? 1 : 0;
+                    const double* x = &q[2 * i];
+                    const bool wall = std::min({x[0] - lo[0], hi[0] - x[0], x[1] - lo[1], hi[1] - x[1]}) < 1.5 * h;
+                    const int cls = wall ? 2 : surface[i] ? 1 : 0;
+                    worst[type][cls] = std::max(worst[type][cls], p.first);
+                }
+                std::printf("%s: relative error by unknown and cell (interior / free surface / near a wall):\n"
+                            "  shifts  %.1e / %.1e / %.1e\n  weights %.1e / %.1e / %.1e\n  worst variables:\n",
+                            what, worst[0][0], worst[0][1], worst[0][2], worst[1][0], worst[1][1], worst[1][2]);
+                for (int r = 0; r < 8 and r < int(e.size()); ++r) {
+                    const size_t i = size_t(e[size_t(r)].second / stride);
+                    const double* c = d.GetCentroid(int(i));
+                    std::printf("    %.1e  site %zu %s  at (%.4f, %.4f)  surface %d  gap %.2f h  cell %.3f of its target\n",
+                                e[size_t(r)].first, i, e[size_t(r)].second % stride == stride - 1 ? "w" : "u",
+                                q[2 * i], q[2 * i + 1], surface[i],
+                                std::hypot(c[0] - q[2 * i], c[1] - q[2 * i + 1]) / h, d.GetVolume(int(i)) / volumes[i]);
+                }
+            };
+            std::printf("== start %s: %zu cells with a free surface, %d empty cells\n",
+                        start == 0 ? "previous diagram (frame shifts and weights)" : "u = 0", d.GetNumSurfaces(),
+                        d.GetNumEmptyCells());
+            report(gradErr, "gradient vs FD of the value");
+            report(hessErr, "Hessian vs FD of the gradient");
+        }
+        return 0;
+    }
     if (fResidual) {
         // R_F = sum_i Vbar_i |c_i - q_i|^2 with c the centroids of argmax F at the positions q of
         // each frame, as Integrator::_CentroidResidual for GM.
