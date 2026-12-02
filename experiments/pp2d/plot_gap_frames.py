@@ -77,7 +77,7 @@ def main():
                 ax.set_axis_off()
                 continue
             fr = G.load(path, G.run_alpha(d))
-            h = 1 / np.sqrt(len(fr["q"]))
+            h = fr["h"]
             G.draw(None, ax, fr, h, a.vmin, a.vmax, center, a.zoom, a.magnify, show_full=False)
             ax.set_title("%s\nrms %.4f$h$, largest %.3f$h$" % (col, np.sqrt(np.mean(fr["gap"] ** 2)) / h,
                                                              fr["gap"].max() / h), fontsize=7)

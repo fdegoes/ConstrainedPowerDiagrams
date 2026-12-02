@@ -34,7 +34,7 @@ from matplotlib.collections import LineCollection, PolyCollection  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "benchmarks", "pp2d"))
-import render as R  # noqa: E402
+import render as R  # noqa: E402  (power_cells reads its module-level BOX, set by cells_of)
 
 INK = "#2b2a27"
 CMAP = matplotlib.colors.LinearSegmentedColormap.from_list("gap", ["#f4f8fd", "#9cc3ee", "#2a78d6", "#0b3a75"])
@@ -50,12 +50,34 @@ def frames_of(run_dir):
     return sorted(glob.glob(os.path.join(run_dir, "frame_*.csv")))[1:]  # frame 0 is the start, no step
 
 
+BOX = [(-0.5, -0.5, 0.5, 0.5)]  # --box: the rectangular domain
+FREE_SURFACE = [False]         # --free-surface: cells clipped by the balls of radius sqrt(lambda)
+
+
 def load(path, alpha):
-    a = np.loadtxt(path, delimiter=",", skiprows=1, usecols=(4, 5, 6, 0, 1, 9, 10))
-    u, w, x, c = a[:, 0:2], a[:, 2], a[:, 3:5], a[:, 5:7]
+    a = np.loadtxt(path, delimiter=",", skiprows=1, usecols=(4, 5, 6, 0, 1, 9, 10, 8))
+    u, w, x, c, V = a[:, 0:2], a[:, 2], a[:, 3:5], a[:, 5:7], a[:, 7]
     p = x + u
     q = (p + alpha * c) / (1.0 + alpha)
-    return dict(p=p, lam=w + (u * u).sum(1), q=q, c=c, gap=np.linalg.norm(c - q, axis=1))
+    return dict(p=p, lam=w + (u * u).sum(1), q=q, c=c, gap=np.linalg.norm(c - q, axis=1), h=np.sqrt(V.mean()))
+
+
+def cells_of(fr):
+    """The power cells of a frame in BOX, clipped by the balls with a free surface (48-gons, drawing only)."""
+    R.BOX = BOX[0]
+    cells = R.power_cells(fr["p"], fr["lam"])
+    if FREE_SURFACE[0]:
+        t = np.linspace(0, 2 * np.pi, 48, endpoint=False)
+        out = []
+        for P, g, l in zip(cells, fr["p"], fr["lam"]):
+            r = np.sqrt(max(l, 0.0))
+            for a_ in t:
+                n = np.array([np.cos(a_), np.sin(a_)])
+                if len(P):
+                    P = R.clip(P, n, n @ g + r)
+            out.append(P)
+        cells = out
+    return cells
 
 
 def largest_gap(run_dir, alpha):
@@ -74,21 +96,22 @@ def norm(vmin, vmax):
 
 
 def window(center, zoom, h):
-    """The zoom window about center, moved inside the domain [-1/2, 1/2]^2."""
-    half = min(zoom * h, 0.5)
-    c = np.clip(center, -0.5 + half, 0.5 - half)
+    """The zoom window about center, moved inside the domain BOX."""
+    x0, y0, x1, y1 = BOX[0]
+    half = min(zoom * h, 0.5 * (x1 - x0), 0.5 * (y1 - y0))
+    c = np.clip(center, [x0 + half, y0 + half], [x1 - half, y1 - half])
     return c - half, c + half
 
 
 def draw(ax_full, ax_zoom, fr, h, vmin, vmax, center, zoom, magnify, show_full=True):
     """Cells coloured by gap / h; in the zoom, sites (squares) and centroids (dots, at q + M (c - q))."""
-    cells = R.power_cells(fr["p"], fr["lam"])
+    cells = cells_of(fr)
     colors = CMAP(norm(vmin, vmax)(np.maximum(fr["gap"] / h, vmin)))
     lo, hi = window(center, zoom, h)
     if show_full and ax_full is not None:
         ax_full.add_collection(PolyCollection(cells, facecolors=colors, edgecolors="none"))
-        ax_full.set_xlim(-0.5, 0.5)
-        ax_full.set_ylim(-0.5, 0.5)
+        ax_full.set_xlim(BOX[0][0], BOX[0][2])
+        ax_full.set_ylim(BOX[0][1], BOX[0][3])
         ax_full.add_patch(plt.Rectangle(tuple(lo), *(hi - lo), fill=False, ec="#eb6834", lw=1.0))
     near = np.flatnonzero(np.all((fr["q"] > lo - 2 * h) & (fr["q"] < hi + 2 * h), axis=1))
     ax_zoom.add_collection(PolyCollection([cells[i] for i in near], facecolors=colors[near], edgecolors="white",
@@ -117,12 +140,16 @@ def main():
     ap.add_argument("--track", type=int, help="particle followed by the zoom (default: largest gap)")
     ap.add_argument("--fps", type=int, default=12)
     ap.add_argument("--title", default="")
+    ap.add_argument("--box", nargs=4, type=float, default=[-0.5, -0.5, 0.5, 0.5], help="xmin ymin xmax ymax")
+    ap.add_argument("--free-surface", action="store_true", help="clip the cells by their balls (splash)")
     a = ap.parse_args()
+    BOX[0] = tuple(a.box)
+    FREE_SURFACE[0] = a.free_surface
     alpha = run_alpha(a.run)
     frames = frames_of(a.run)
     if not frames:
         sys.exit("no frames in " + a.run)
-    h = 1 / np.sqrt(len(load(frames[0], alpha)["q"]))
+    h = load(frames[0], alpha)["h"]
     track = a.track if a.track is not None else largest_gap(a.run, alpha)[1]
     tmp = tempfile.mkdtemp(prefix="gaps_")
     try:
