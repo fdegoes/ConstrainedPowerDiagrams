@@ -1,6 +1,7 @@
 #ifndef PP_CORE_GMINTEGRATOR_H
 #define PP_CORE_GMINTEGRATOR_H
 
+#include "core/domainBoundary.h"
 #include "core/integrator.h"
 
 namespace PP
@@ -27,7 +28,10 @@ namespace PP
 class GMIntegrator : public Integrator
 {
 public:
-    using Integrator::Integrator;
+    GMIntegrator(const Domain& domain, std::vector<double> volumes, const Parameters& params,
+                 const IntegratorOptions& options)
+        : Integrator(domain, std::move(volumes), params, options), _boundary(domain)
+    {}
 
     const char* GetName() const override { return "GM"; }
     Result Initialize(ParticleState& state) const override;
@@ -51,7 +55,12 @@ public:
     int GetFallbacks() const { return _fallbacks; }
 
 private:
+    // IntegratorOptions::_reflectWalls: reflects the particles that left the domain; returns their number.
+    // previous: the positions at the start of the step (inside the domain).
+    int _ReflectWalls(ParticleState& state, const std::vector<double>& previous) const;
+
     mutable int _fallbacks = 0;
+    DomainBoundary _boundary;
 };
 
 } // namespace PP

@@ -2,6 +2,7 @@
 #include "core/softenedIntegrator.h"
 
 #include <chrono>
+#include <cmath>
 
 namespace PP
 {
@@ -80,6 +81,47 @@ GMIntegrator::Initialize(ParticleState& state) const
     return res;
 }
 
+int
+GMIntegrator::_ReflectWalls(ParticleState& state, const std::vector<double>& previous) const
+{
+    const int dim = _GetDimension();
+    int count = 0;
+    for (size_t i = 0; i < _volumes.size(); ++i) {
+        double* q = &state._positions[size_t(dim) * i];
+        double* v = &state._velocities[size_t(dim) * i];
+        if (_boundary.Evaluate(q) < 0.0) {
+            continue;
+        }
+        ++count;
+        double proj[3], n[3], mirror[3], len = 0.0;
+        _boundary.Project(q, proj);
+        for (int k = 0; k < dim; ++k) {
+            n[k] = q[k] - proj[k];  // outward
+            len += n[k] * n[k];
+        }
+        len = std::sqrt(len);
+        double vn = 0.0;
+        for (int k = 0; k < dim; ++k) {
+            n[k] = len > 0.0 ? n[k] / len : 0.0;
+            mirror[k] = 2.0 * proj[k] - q[k];
+            vn += v[k] * n[k];
+        }
+        if (len > 0.0 and _boundary.Evaluate(mirror) < 0.0) {
+            for (int k = 0; k < dim; ++k) {
+                q[k] = mirror[k];
+                v[k] -= 2.0 * vn * n[k];
+            }
+        } else {
+            // A corner (or a point on the boundary): back to the position before the step, reversed.
+            for (int k = 0; k < dim; ++k) {
+                v[k] = -v[k];
+                q[k] = previous[size_t(dim) * i + size_t(k)];
+            }
+        }
+    }
+    return count;
+}
+
 bool
 GMIntegrator::Measure(const ParticleState& state, FlowMeasures& measures, std::string& err) const
 {
@@ -128,6 +170,9 @@ GMIntegrator::Step(ParticleState& state, double dt) const
     for (size_t k = 0; k < m; ++k) {
         next._velocities[k] = cur._velocities[k] + force * (c[k] - q[k]);
         next._positions[k] = q[k] + dt * next._velocities[k];
+    }
+    if (_options._reflectWalls) {
+        res._numProjected = _ReflectWalls(next, q);
     }
     // The state at the start of the step, on the diagram solved for it.
     res._startMeasures = _MeasureStart(diagram, cur, startVelocities, next._velocities);

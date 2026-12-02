@@ -99,6 +99,11 @@ struct IntegratorOptions
     // always starts from the diagram of the previous step at the sites, its shifts and weights,
     // without an F solve; without _acceptCapped, it falls back to the F start if that fails.)
     bool   _acceptCapped = false;
+    // GM and GMa: reflecting walls. A particle whose new position lies outside the domain is mirrored
+    // across its closest boundary point, and the normal component of its velocity is flipped (kinetic
+    // energy conserved); if the mirror is still outside (a corner), it keeps its position and its
+    // velocity is reversed. Off by default.
+    bool   _reflectWalls = false;
     // GMa: start of the G_alpha solve of each step (latex/results.tex, sec:results-flows, solver study).
     //   FStart        u = 0 and the weights of an F solve at q^k, warm-started from lambda^k
     //   PrevDiagram   the diagram of the previous step at the moved sites, u = p^{k-1} - q^k (no F solve;

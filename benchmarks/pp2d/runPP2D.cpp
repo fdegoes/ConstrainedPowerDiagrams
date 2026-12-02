@@ -349,7 +349,7 @@ _Usage()
                  "  run:        [--frames N] [--every K] [--csv-every K] [--threads N] [--reproducible] [--retry N] [--no-csv] [--no-energy] [--log]\n"
                  "              [--free-surface] [--reverse-at N]\n"
                  "  integrator: [--integrator powerparticles|softened|gm]\n"
-                 "              [--epsdt C | --stiffness k] [--alpha A] [--sigma S] [--remap] [--gadiagram] [--fdiagram] [--accept-capped]\n"
+                 "              [--epsdt C | --stiffness k] [--alpha A] [--sigma S] [--remap] [--gadiagram] [--fdiagram] [--accept-capped] [--reflect-walls]\n"
                  "  solver:     [--maxiter N] [--volumetol T] [--shifttol T] [--gastart fstart|prevdiagram|prevshift|zeroshift] [--lloydtol T] [--lloyditers N] [--stretchlimit S] [--pairreg R]\n"
                  "  --retry halves a failed step; it only helps Power Particles, since the solves of the softened\n"
                  "  and GM steps are at the positions q^k and do not depend on dt."
@@ -397,6 +397,10 @@ _Main(int argc, char** argv)
         if (a == "--remap") {
             // Power Particles: remap the velocities to the moved sites (IntegratorOptions::_remapVelocities).
             options._remapVelocities = true;
+            continue;
+        }
+        if (a == "--reflect-walls") {
+            options._reflectWalls = true;  // GM and GMa (IntegratorOptions::_reflectWalls)
             continue;
         }
         if (a == "--reproducible") {
