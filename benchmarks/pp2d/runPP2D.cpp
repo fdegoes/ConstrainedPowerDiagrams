@@ -346,7 +346,7 @@ _Usage()
 {
     std::cerr << "usage: runPP2D <domain.line> <particles.pp|.dat> <param.txt> <out_dir>\n"
                  "  measure:    [--f-residual]  (F-diagram centroid residual of the frames in out_dir, no run)\n"
-                 "  run:        [--frames N] [--every K] [--csv-every K] [--threads N] [--retry N] [--no-csv] [--no-energy] [--log]\n"
+                 "  run:        [--frames N] [--every K] [--csv-every K] [--threads N] [--reproducible] [--retry N] [--no-csv] [--no-energy] [--log]\n"
                  "              [--free-surface] [--reverse-at N]\n"
                  "  integrator: [--integrator powerparticles|softened|gm]\n"
                  "              [--epsdt C | --stiffness k] [--alpha A] [--sigma S] [--remap] [--gadiagram] [--fdiagram] [--accept-capped]\n"
@@ -399,6 +399,10 @@ _Main(int argc, char** argv)
             options._remapVelocities = true;
             continue;
         }
+        if (a == "--reproducible") {
+            PP::SetSparseCholeskySimplicial(true);
+            continue;
+        }
         if (a == "--fdiagram") {
             // Power Particles: the diagram of each step is argmax F at the sites, solved to --volumetol
             // (IntegratorOptions::_fDiagram); with --gadiagram, G_alpha replaces F.
@@ -444,7 +448,8 @@ _Main(int argc, char** argv)
             const int threads = std::max(1, n);
             PP::SetMaxThreads(threads);
             PP::SetGeogramMultithreading(threads > 1);
-            PP::SetSparseCholeskySimplicial(threads == 1);
+            // The factorization is CHOLMOD's choice (supernodal for these sizes) at any thread count;
+            // --reproducible forces the simplicial one (bitwise reproducible, about 4x slower for G_alpha).
             const std::string t = std::to_string(threads);
             setenv("VECLIB_MAXIMUM_THREADS", t.c_str(), 1);
             setenv("OMP_NUM_THREADS", t.c_str(), 1);
@@ -766,12 +771,13 @@ _Main(int argc, char** argv)
     // Wall time per frame: the whole steps and, for Power Particles, their diagram solves.
     std::FILE* timing = std::fopen((out + "/timing.csv").c_str(), "w");
     if (timing) {
-        std::fprintf(timing, "frame,stepSeconds,diagramSeconds\n");
+        std::fprintf(timing, "frame,stepSeconds,diagramSeconds,buildSeconds,hessianSeconds,factorSeconds,builds\n");
     }
     double t = 0.0;
     for (int frame = 1; frame <= frames; ++frame) {
         int substeps = 0, iterations = 0, projected = 0;
-        double stepSeconds = 0.0, diagramSeconds = 0.0;
+        double stepSeconds = 0.0, diagramSeconds = 0.0, buildSeconds = 0.0, hessianSeconds = 0.0, factorSeconds = 0.0;
+        int builds = 0;
         for (int e = 0; e < every; ++e) {
             // One advance of dt in CFL substeps, as Sim::advance.
             double done = 0.0;
@@ -795,6 +801,11 @@ _Main(int argc, char** argv)
                 r = integrator->Step(state, h);
                 stepSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - stepStart).count();
                 diagramSeconds += r._diagramSeconds;
+                // The timers of the last dual solve of the step (for G_alpha: not its F start).
+                buildSeconds += r._solve._buildSeconds;
+                hessianSeconds += r._solve._hessianSeconds;
+                factorSeconds += r._solve._factorSeconds;
+                builds += r._solve._numBuilds;
                 // A failed step leaves the state unchanged; retry it with half the step.
                 for (int k = 0; k < retries and not r.HasConverged(); ++k) {
                     h *= 0.5;
@@ -823,7 +834,8 @@ _Main(int argc, char** argv)
         }
         t = double(frame) * double(every) * pp._dt;
         if (timing) {
-            std::fprintf(timing, "%d,%.6g,%.6g\n", frame, stepSeconds, diagramSeconds);
+            std::fprintf(timing, "%d,%.6g,%.6g,%.6g,%.6g,%.6g,%d\n", frame, stepSeconds, diagramSeconds, buildSeconds,
+                         hessianSeconds, factorSeconds, builds);
             std::fflush(timing);
         }
         r._numProjected = projected;

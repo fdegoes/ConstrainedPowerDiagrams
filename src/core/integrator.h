@@ -95,17 +95,19 @@ struct IntegratorOptions
     // the 2015 weight iterations after the advection. With _gaDiagram, G_alpha replaces F.
     bool   _fDiagram = false;
     // Power Particles with _fDiagram: accept the diagram of a solve that stopped on the iteration cap
-    // (Parameters::_maxIterations) instead of failing the step. The G_alpha solve then starts from the
-    // diagram of the previous step at the sites (its shifts and weights), without an F solve.
+    // (Parameters::_maxIterations) instead of failing the step. (With _fDiagram, the G_alpha solve
+    // always starts from the diagram of the previous step at the sites, its shifts and weights,
+    // without an F solve; without _acceptCapped, it falls back to the F start if that fails.)
     bool   _acceptCapped = false;
     // GMa: start of the G_alpha solve of each step (latex/results.tex, sec:results-flows, solver study).
-    //   FStart        u = 0 and the weights of an F solve at q^k, warm-started from lambda^k (default)
-    //   PrevDiagram   the diagram of the previous step at the moved sites, u = p^{k-1} - q^k (no F solve)
+    //   FStart        u = 0 and the weights of an F solve at q^k, warm-started from lambda^k
+    //   PrevDiagram   the diagram of the previous step at the moved sites, u = p^{k-1} - q^k (no F solve;
+    //                 the default: same results, about 2x fewer Newton iterations)
     //   PrevShift     the shifts of the previous step, u = u^{k-1}, with its shifted weights (no F solve)
     //   ZeroShift     u = 0 and the shifted weights lambda^k of the previous step (no F solve)
     // A start without the F solve that fails falls back to FStart.
     enum class GaStart { FStart, PrevDiagram, PrevShift, ZeroShift };
-    GaStart _gaStart = GaStart::FStart;
+    GaStart _gaStart = GaStart::PrevDiagram;
     int    _weightIterations = 2;
     double _weightTolerance = 0.0;
     double _regularization = -1.0;

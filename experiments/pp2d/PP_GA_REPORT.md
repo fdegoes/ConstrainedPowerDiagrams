@@ -292,7 +292,25 @@ Outputs: `runs/gm-largedt-<layout>/`.
   in all runs of sections 10 and 11. At C = 1/2, radial fails from alpha = 2 at dt = 0.075 and from
   alpha = 8 at dt = 0.03.
 
-## 12. Open items
+## 12. Solver speedups (2026-12-01)
+
+Profile of one G_alpha solve per step (PP, uniform, alpha = 8, dt = 0.01, single thread, new
+`timing.csv` columns buildSeconds / hessianSeconds / factorSeconds): 179 ms, of which 108 ms is the
+sparse factorization (3 unknowns per particle) and about 40 ms the F solve it starts from. F takes
+26 ms.
+
+- Factorization: runPP2D now leaves CHOLMOD's choice (supernodal) at any thread count, for F and
+  G_alpha alike. `--reproducible` forces simplicial, as before. Two supernodal runs differ by at most
+  6e-12 (relative) in R and 3e-12 h in the positions at t = 1.
+- Start: PP's G_alpha solve (`--fdiagram --gadiagram`) and GMa (`--gastart`, now `prevdiagram` by
+  default) start from the previous step's diagram, without the F solve; they fall back to the F
+  start if that fails.
+- Result: PP G_alpha 65 ms per step against F's 29 ms (2.2x, was 7-9x); GMa (eps = h/U0, alpha = 4)
+  66 ms (was 128 ms with the F start), Newton iterations 2.0 per step (was 5.6). Gaps and energies
+  unchanged (rms gap 0.0010 h for PP alpha = 8; 0.0097 h against 0.0096 h for GMa).
+- The cost numbers in Sec. 5.2 and 5.3 (6-12x, about 2x per run) predate this and must be updated.
+
+## 13. Open items
 
 1. Decide the alpha baseline (see section 6).
 2. Run GMa at kappa >= 50 across an alpha grid. Done in section 7 (kappa = 100 to 1e6).

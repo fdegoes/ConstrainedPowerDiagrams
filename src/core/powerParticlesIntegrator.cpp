@@ -445,8 +445,10 @@ PowerParticlesIntegrator::_SolveGaDiagram(ParticleState& state, ShiftedDiagram& 
 {
     std::vector<double> p, lambda, shifts, weights;
     _GetDiagram(state, p, lambda);
-    if (_options._fDiagram and _options._acceptCapped) {
-        // From the previous diagram at the sites; the last iterate when the iteration cap stops it.
+    bool solved = false;
+    if (_options._fDiagram) {
+        // From the previous diagram at the sites (its shifts and weights), without an F solve; with
+        // _acceptCapped, the last iterate when the iteration cap stops it.
         shifts = state._shifts;
         weights = state._weights;
         SoftenedSolver solver(_params._solver);
@@ -454,13 +456,21 @@ PowerParticlesIntegrator::_SolveGaDiagram(ParticleState& state, ShiftedDiagram& 
                                   weights);
         res._iterations = res._solve._iterations;
         res._status = DualSolver::GetStatusString(res._solve._status);
-        if (not res._solve.HasConverged() and res._solve._status != DualSolver::Status::MaxIterations) {
+        solved = res._solve.HasConverged() or
+                 (_options._acceptCapped and res._solve._status == DualSolver::Status::MaxIterations);
+        if (not solved and _options._acceptCapped) {
             res._error = res._solve._error;
             return false;
         }
-    } else if (not SolveSoftenedDiagram(_domain, state._positions, _volumes, _options._alpha, _params._solver, lambda,
-                                        shifts, weights, res)) {
-        return false;
+    }
+    // Otherwise (or if the previous diagram is not a good start), from u = 0 and an F solve.
+    if (not solved) {
+        const int before = res._iterations;
+        if (not SolveSoftenedDiagram(_domain, state._positions, _volumes, _options._alpha, _params._solver, lambda,
+                                     shifts, weights, res)) {
+            return false;
+        }
+        res._iterations += before;
     }
     diagram = res._solve._diagram;
     if (diagram.GetNumEmptyCells() > 0) {
