@@ -60,6 +60,7 @@
 #include <iostream>
 #include <map>
 #include <sstream>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -378,6 +379,8 @@ _Main(int argc, char** argv)
     bool writeFrames = true, writeEnergy = true;
     bool fResidual = false;
     std::string checkFrame;  // --check-derivatives FRAME: diagnosis of the G_alpha problem of that frame
+    bool checkNoFreeSurface = false;
+    std::string checkAir;    // --air FILE (with --check-derivatives): fixed air sites (x,y rows), no disc model
     double shiftTolerance = 0.0;  // > 0: --shifttol, applied after --volumetol
     PP::IntegratorOptions options;
     Integrator::Parameters params;
@@ -403,6 +406,10 @@ _Main(int argc, char** argv)
         }
         if (a == "--reflect-walls") {
             options._reflectWalls = true;  // GM and GMa (IntegratorOptions::_reflectWalls)
+            continue;
+        }
+        if (a == "--no-free-surface") {
+            checkNoFreeSurface = true;  // with --check-derivatives: the cells are not clipped by discs
             continue;
         }
         if (a == "--reproducible") {
@@ -495,6 +502,8 @@ _Main(int argc, char** argv)
             ok = _ParseDouble(v, params._solver._pairRegularizationRadius);  // 0 disables the pair regularization
         } else if (a == "--check-derivatives") {
             checkFrame = v;  // a frame CSV of a GMa run; with --alpha
+        } else if (a == "--air") {
+            checkAir = v;  // x,y of air sites: shift 0, weight 0, not unknowns (only the fluid rows are compared)
         } else if (a == "--shifttol") {
             ok = _ParseDouble(v, shiftTolerance) and shiftTolerance > 0.0;  // the centroid tolerance alone
         } else if (a == "--gastart") {
@@ -640,9 +649,32 @@ _Main(int argc, char** argv)
                 hi[c] = std::max(hi[c], loop[2 * k + c]);
             }
         }
-        PP::JointDual dual(domain, q, q, volumes, options._alpha, PP::JointDual::Unknowns::ShiftsAndWeights);
-        std::vector<double> u0(u.size(), 0.0), w0(n);
-        for (size_t i = 0; i < n; ++i) {
+        // With --air: the fluid sites are followed by the air sites, whose shifts and weights stay 0 (their
+        // variables are not reported). The disc model is off: the air replaces it.
+        size_t nAir = 0;
+        if (checkNoFreeSurface) {
+            domain.SetFreeSurface(false);
+        }
+        if (not checkAir.empty()) {
+            std::ifstream ain(checkAir);
+            std::getline(ain, line);
+            while (std::getline(ain, line)) {
+                const size_t c = line.find(',');
+                q.push_back(std::stod(line.substr(0, c)));
+                q.push_back(std::stod(line.substr(c + 1)));
+                u.insert(u.end(), {0.0, 0.0});
+                w.push_back(0.0);
+                ++nAir;
+            }
+            domain.SetFreeSurface(false);
+            std::cout << "air sites: " << nAir << ", free surface off" << std::endl;
+        }
+        const size_t nAll = n + nAir;
+        std::vector<double> volAll = volumes;
+        volAll.resize(nAll, volumes.empty() ? 0.0 : std::accumulate(volumes.begin(), volumes.end(), 0.0) / double(n));
+        PP::JointDual dual(domain, q, q, volAll, options._alpha, PP::JointDual::Unknowns::ShiftsAndWeights);
+        std::vector<double> u0(u.size(), 0.0), w0(nAll);
+        for (size_t i = 0; i < nAll; ++i) {
             w0[i] = w[i] + u[2 * i] * u[2 * i] + u[2 * i + 1] * u[2 * i + 1];
         }
         for (int start = 0; start < 2; ++start) {
@@ -653,7 +685,7 @@ _Main(int argc, char** argv)
                 std::cerr << "build failed: " << berr << std::endl;
                 return 2;
             }
-            std::vector<int> surface(n, 0);
+            std::vector<int> surface(nAll, 0);
             for (size_t k = 0; k < d.GetNumSurfaces(); ++k) {
                 surface[size_t(d.GetSurface(k)._i)] = 1;
             }
@@ -661,8 +693,11 @@ _Main(int argc, char** argv)
             dual.GetGradient(z, d, g);
             PP::JointDual::SparseMatrix N;
             dual.GetNegatedHessian(d, 0.0, N);
-            const int m = dual.GetNumVariables(), stride = dual.GetStride();
-            const double step = 1e-8;
+            const int stride = dual.GetStride();
+            const int m = int(n) * stride;  // the fluid variables only (air: fixed at 0)
+            // Central differences of the value: the round-off error of the value (~1e-16 |F| / step) is
+            // what limits the step; 1e-6 is accurate to 1e-10 here (1e-8 gave 1e-8 error with the air cells).
+            const double step = 1e-6;
             std::vector<std::pair<double, int>> gradErr{static_cast<size_t>(m)}, hessErr{static_cast<size_t>(m)};
             double gScale = 0.0, nScale = 0.0;
             for (int k = 0; k < m; ++k) {
