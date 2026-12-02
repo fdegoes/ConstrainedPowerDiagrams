@@ -255,72 +255,73 @@ Larger values of $\alpha$ hardly improve it further, since the foam is not exact
 \subsection{Incompressible Flows}
 \label{sec:results-flows}
 
-We compare our integrator of \S\ref{sec:flow-penalty} with the one of \citet{Gallouet2018Lagrangian} on the four-vortex flow $\vel(\mathbf{x}) = U \bigl( \sin 2\pi x \, \sin 2\pi (y - \tfrac14),\ \cos 2\pi x \, \cos 2\pi (y - \tfrac14) \bigr)$ in the square $[-\tfrac12, \tfrac12]^2$, with $U \!=\! 0.1$, a steady solution of the Euler equations.
-We sample it with $n \!=\! 5000$ particles of equal volume, of mean spacing $h \!=\! 1/\sqrt{n} \!\approx\! 0.014$, start from a centroidal power diagram and integrate up to $t \!=\! 1$.
-We run both integrators with the time steps $\tstep \!\in\! \{0.01, 0.005, 0.0025, 0.001\}$ and the time scales $\varepsilon \!=\! C\,\tstep$ with $C \!\in\! \{1, 2, 3, 5, 10\}$, and ours with $\alpha \!\in\! \{0.5, 1, 2, 4, 8\}$ within the bound \eqref{eq:softened-time-step}, for $112$ runs in total.
-For every run we measure the relative root-mean-square error of the particle velocities against the steady field, the kinetic energy, and the centroid residual $\sum_i \pvol_i \norm{\centroid_i - \qq_i}^2$ of the volume-constrained diagram, \ie the one that maximizes $\dualenergy$ at the particles.
-This residual measures how far the particles are from being centroidal, and it is the same measure for both integrators.
-The residual of the softened diagram that drives our integrator is lower still, but that diagram is not the one used by \citet{Gallouet2018Lagrangian}.
-In every run, the volume error stays below the solver tolerance of $10^{-8}$.
-
-\paragraph{The time scale sets the flow}
-Runs with the same $\varepsilon$ give the same results for different time steps: with $\varepsilon \!=\! 0.05$, for instance, $\tstep \!=\! 0.01$ and $0.005$ both give a velocity error of $0.25$ at $t \!=\! 1$, and largest residuals of $1.74$ and $1.73 \!\times\! 10^{-7}$.
-Since every run satisfies \eqref{eq:softened-time-step}, the time step enters only through $\varepsilon \!=\! C\,\tstep$.
-The velocity error decreases as $\varepsilon$ grows (Figure~\ref{fig:flow-gma}a), from above $1$ for $\varepsilon \!\leq\! 0.01$ to $0.11$ for $\varepsilon \!=\! 0.1$, while the stiffest runs gain kinetic energy, up to $5$ times its initial value at $\varepsilon \!=\! 0.001$, in line with the term $h^2/\varepsilon^2$ of the error bound of \citet{Gallouet2018Lagrangian}.
-Keeping the particles close to their centroids with the potential of \citet{Gallouet2018Lagrangian} thus requires a small $\varepsilon$, which degrades the flow and, by \eqref{eq:softened-time-step}, restricts the time step.
-
-\paragraph{The stiffness $\alpha$ lowers the residual at a fixed flow}
-At a fixed $\varepsilon \!\geq\! 0.025$, $\alpha$ changes the velocity error and the kinetic energy by less than $1\%$ (Figure~\ref{fig:flow-gma}a), and lowers the residual (Figure~\ref{fig:flow-gma}b).
-In the stiffer runs, whose flow is already degraded, these changes reach a few percent, and for $\varepsilon \!\leq\! 0.0025$, where the kinetic energy grows, up to $30\%$.
-The gain grows with $\varepsilon$.
-With $\tstep \!=\! 0.01$ and $\varepsilon \!=\! 10\,\tstep$, $\alpha \!=\! 8$ lowers the mean residual over the run by $8.3$ times and its largest value by $4.7$ times, to a mean of $2.2 \!\times\! 10^{-8}$.
-This is the mean residual of \citet{Gallouet2018Lagrangian} with the same time step and $\varepsilon \!=\! \tstep$ ($2.1 \!\times\! 10^{-8}$), whose velocity error at $t \!=\! 1$ is $1.16$, against $0.10$ for ours (Figure~\ref{fig:flow-gma}c).
-For $\varepsilon \!\leq\! 0.01$, the gain is only $1.4$ to $2$ times, and from $\alpha \!=\! 4$ to $8$ the mean residual falls by only $1.1$ to $1.2$ times.
-Hence, for a given time step, instead of stiffening the system with a small $\varepsilon$ to keep the particles near their centroids, we can keep the large $\varepsilon$ that the flow requires and raise $\alpha$.
-The regularity of the cells, however, does not improve with $\alpha$ (Figure~\ref{fig:flow-gma-cells}).
-With $\varepsilon \!=\! 10\,\tstep$, the largest normalized second moment of the cells at $t \!=\! 1$ is $0.286$ for \citet{Gallouet2018Lagrangian} and $0.280$ for ours, against $0.191$ with $\varepsilon \!=\! \tstep$, and the closest particles are $0.56h$ and $0.57h$ apart, against $0.76h$.
-As discussed in \S\ref{sec:flow-discussion}, the regularity is set by $\varepsilon$, and $\alpha$ only brings the particles closer to the centroids of cells of the same shape.
-
-\paragraph{Choice of the parameters}
-Besides the bound \eqref{eq:softened-time-step}, $\alpha$ is limited by the distinctness of the generators, estimated by \eqref{eq:regularized-practical}.
-Over one step, the particles move away from their centroids by about $\tstep\,\norm{\vel_i}$, which gives the estimate $\alpha \!<\! \min_{i \neq j} \norm{\qq_i - \qq_j} / \bigl( \tstep\,(\norm{\vel_i} + \norm{\vel_j}) \bigr)$, about $h / (2 U \tstep)$, \ie $6.6$ for $\tstep \!=\! 0.01$.
-This is the binding bound for $\varepsilon \!\geq\! 2\,\tstep$: $\alpha \!=\! 8$ exceeds it, and while it completed the runs with $C \!=\! 2$, $5$ and $10$, it stopped at $t \!=\! 0.96$ with $C \!=\! 3$, which is the only run of the $112$ that did not reach $t \!=\! 1$.
-We therefore choose $\varepsilon \!=\! C\,h/U$ for the flow, the time step within \eqref{eq:softened-time-step}, and the largest $\alpha$ below both bounds.
-Since the second bound grows as $1/\tstep$, halving the time step doubles the usable $\alpha$.
-In our single-threaded runs, each step of our integrator costs $5$ to $10$ times one of \citet{Gallouet2018Lagrangian}, since its Newton solve has $d \!+\! 1$ unknowns per particle instead of one.
-
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{figures/flow-gma}
-  \caption{Four-vortex flow, $n \!=\! 5000$, $t \!\in\! [0, 1]$: the integrator of \citet{Gallouet2018Lagrangian} (GM) against ours, for $\tstep \!\in\! \{0.01, 0.005, 0.0025, 0.001\}$ and $\varepsilon \!=\! C\,\tstep$, $C \!\in\! \{1, 2, 3, 5, 10\}$.
-  (a)~Velocity error at $t \!=\! 1$ against the steady field, for every run: the runs with the same $\varepsilon$ nearly coincide, whatever the time step and $\alpha$.
-  (b)~Centroid residual of the volume-constrained diagram at the particles, averaged over the run (and over the runs with the same $\varepsilon$).
-  (c)~The same residual over time, with $\tstep \!=\! 0.01$: ours with $\varepsilon \!=\! 10\,\tstep$ and $\alpha \!=\! 8$ has the residual of GM with $\varepsilon \!=\! \tstep$, and the flow of GM with $\varepsilon \!=\! 10\,\tstep$.}
-  \label{fig:flow-gma}
-\end{figure*}
-
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{figures/flow-gma-cells}
-  \caption{Cells at $t \!=\! 1$ of the three runs of Figure~\ref{fig:flow-gma}c in the window $[0, 0.2] \times [0.15, 0.35]$, filled by their normalized second moment, with the particles in black. The cells are as irregular with ours as with GM at the same $\varepsilon$: $\alpha$ lowers the centroid residual, while the regularity of the cells is set by $\varepsilon$.}
-  \label{fig:flow-gma-cells}
-\end{figure*}
-
-\incnote{Runs: experiments/pp2d/run\_gma\_dt\_eps.py (runs/gma-dt-eps), residual of the volume-constrained diagram with runPP2D --f-residual, figures by experiments/pp2d/plot\_gma\_figures.py; details in experiments/pp2d/PP\_GA\_REPORT.md, section 7. To add: Power Particles with the softened diagram, the band and radial four-vortex inputs, and the splash.}
-
-\revnote{The paragraph ``Choice of $\alpha$'' (the rule $\alpha \!=\! 0.028$) was superseded on 2026-11-30 by the sweep below and is commented out.}
-% \paragraph{Choice of $\alpha$.}
-% The penalty-based integrator keeps one stiffness $\alpha$ for the whole run.
-% Two conditions bound it.
-% The time step must satisfy \eqref{eq:softened-time-step}, which for $\tstep \!=\! 0.01$ allows $\alpha$ up to about $4 \cdot 10^4$, so it is not the binding one.
-% The binding condition is the distinctness of the generators, estimated by \eqref{eq:regularized-practical} with the current centroid gaps $|\centroid_i \!-\! \qq_i|$.
-% These gaps grow as the flow moves the particles away from their centroids, and the estimate falls with them: on the uniform four-vortex case it drops from about $2$ at step $20$ to $0.03$ at step $100$.
-% A stiffness above the estimate stalls the Newton solve, as two generators approach each other.
-% We therefore take $\alpha$ at $0.99$ times the estimate at the end of the run, $\alpha \!=\! 0.028$.
-% With this value all three four-vortex examples run for $100$ steps, while the fixed values $0.1$, $0.5$ and $1$ fail at steps $100$, $70$ and $55$ on the uniform case.
-% The estimate is not guaranteed, but it held in all of these runs.
-% For longer runs it decreases further, so $\alpha$ has to be chosen for the final time; lowering $\alpha$ during a run would change the dynamics being integrated rather than its discretization.
-% As $\alpha \!\to\! 0$ the scheme tends to the one of \citet{Gallouet2018Lagrangian}, so this choice keeps the comparison with it close to its limit.
+\revnote{The GM-vs-softened sweep of 2026-11-30 (protocol $\varepsilon \!=\! C\,\tstep$, residual of the volume-constrained diagram) is superseded by the experiments of \S\ref{sec:flow-penalty} and \S\ref{sec:flow-pp-softened} (2026-12-01) and is commented out; backup results\_backup-2026-12-01.tex.}
+% We compare our integrator of \S\ref{sec:flow-penalty} with the one of \citet{Gallouet2018Lagrangian} on the four-vortex flow $\vel(\mathbf{x}) = U \bigl( \sin 2\pi x \, \sin 2\pi (y - \tfrac14),\ \cos 2\pi x \, \cos 2\pi (y - \tfrac14) \bigr)$ in the square $[-\tfrac12, \tfrac12]^2$, with $U \!=\! 0.1$, a steady solution of the Euler equations.
+% We sample it with $n \!=\! 5000$ particles of equal volume, of mean spacing $h \!=\! 1/\sqrt{n} \!\approx\! 0.014$, start from a centroidal power diagram and integrate up to $t \!=\! 1$.
+% We run both integrators with the time steps $\tstep \!\in\! \{0.01, 0.005, 0.0025, 0.001\}$ and the time scales $\varepsilon \!=\! C\,\tstep$ with $C \!\in\! \{1, 2, 3, 5, 10\}$, and ours with $\alpha \!\in\! \{0.5, 1, 2, 4, 8\}$ within the bound \eqref{eq:softened-time-step}, for $112$ runs in total.
+% For every run we measure the relative root-mean-square error of the particle velocities against the steady field, the kinetic energy, and the centroid residual $\sum_i \pvol_i \norm{\centroid_i - \qq_i}^2$ of the volume-constrained diagram, \ie the one that maximizes $\dualenergy$ at the particles.
+% This residual measures how far the particles are from being centroidal, and it is the same measure for both integrators.
+% The residual of the softened diagram that drives our integrator is lower still, but that diagram is not the one used by \citet{Gallouet2018Lagrangian}.
+% In every run, the volume error stays below the solver tolerance of $10^{-8}$.
+%
+% \paragraph{The time scale sets the flow}
+% Runs with the same $\varepsilon$ give the same results for different time steps: with $\varepsilon \!=\! 0.05$, for instance, $\tstep \!=\! 0.01$ and $0.005$ both give a velocity error of $0.25$ at $t \!=\! 1$, and largest residuals of $1.74$ and $1.73 \!\times\! 10^{-7}$.
+% Since every run satisfies \eqref{eq:softened-time-step}, the time step enters only through $\varepsilon \!=\! C\,\tstep$.
+% The velocity error decreases as $\varepsilon$ grows (Figure~\ref{fig:flow-gma}a), from above $1$ for $\varepsilon \!\leq\! 0.01$ to $0.11$ for $\varepsilon \!=\! 0.1$, while the stiffest runs gain kinetic energy, up to $5$ times its initial value at $\varepsilon \!=\! 0.001$, in line with the term $h^2/\varepsilon^2$ of the error bound of \citet{Gallouet2018Lagrangian}.
+% Keeping the particles close to their centroids with the potential of \citet{Gallouet2018Lagrangian} thus requires a small $\varepsilon$, which degrades the flow and, by \eqref{eq:softened-time-step}, restricts the time step.
+%
+% \paragraph{The stiffness $\alpha$ lowers the residual at a fixed flow}
+% At a fixed $\varepsilon \!\geq\! 0.025$, $\alpha$ changes the velocity error and the kinetic energy by less than $1\%$ (Figure~\ref{fig:flow-gma}a), and lowers the residual (Figure~\ref{fig:flow-gma}b).
+% In the stiffer runs, whose flow is already degraded, these changes reach a few percent, and for $\varepsilon \!\leq\! 0.0025$, where the kinetic energy grows, up to $30\%$.
+% The gain grows with $\varepsilon$.
+% With $\tstep \!=\! 0.01$ and $\varepsilon \!=\! 10\,\tstep$, $\alpha \!=\! 8$ lowers the mean residual over the run by $8.3$ times and its largest value by $4.7$ times, to a mean of $2.2 \!\times\! 10^{-8}$.
+% This is the mean residual of \citet{Gallouet2018Lagrangian} with the same time step and $\varepsilon \!=\! \tstep$ ($2.1 \!\times\! 10^{-8}$), whose velocity error at $t \!=\! 1$ is $1.16$, against $0.10$ for ours (Figure~\ref{fig:flow-gma}c).
+% For $\varepsilon \!\leq\! 0.01$, the gain is only $1.4$ to $2$ times, and from $\alpha \!=\! 4$ to $8$ the mean residual falls by only $1.1$ to $1.2$ times.
+% Hence, for a given time step, instead of stiffening the system with a small $\varepsilon$ to keep the particles near their centroids, we can keep the large $\varepsilon$ that the flow requires and raise $\alpha$.
+% The regularity of the cells, however, does not improve with $\alpha$ (Figure~\ref{fig:flow-gma-cells}).
+% With $\varepsilon \!=\! 10\,\tstep$, the largest normalized second moment of the cells at $t \!=\! 1$ is $0.286$ for \citet{Gallouet2018Lagrangian} and $0.280$ for ours, against $0.191$ with $\varepsilon \!=\! \tstep$, and the closest particles are $0.56h$ and $0.57h$ apart, against $0.76h$.
+% As discussed in \S\ref{sec:flow-discussion}, the regularity is set by $\varepsilon$, and $\alpha$ only brings the particles closer to the centroids of cells of the same shape.
+%
+% \paragraph{Choice of the parameters}
+% Besides the bound \eqref{eq:softened-time-step}, $\alpha$ is limited by the distinctness of the generators, estimated by \eqref{eq:regularized-practical}.
+% Over one step, the particles move away from their centroids by about $\tstep\,\norm{\vel_i}$, which gives the estimate $\alpha \!<\! \min_{i \neq j} \norm{\qq_i - \qq_j} / \bigl( \tstep\,(\norm{\vel_i} + \norm{\vel_j}) \bigr)$, about $h / (2 U \tstep)$, \ie $6.6$ for $\tstep \!=\! 0.01$.
+% This is the binding bound for $\varepsilon \!\geq\! 2\,\tstep$: $\alpha \!=\! 8$ exceeds it, and while it completed the runs with $C \!=\! 2$, $5$ and $10$, it stopped at $t \!=\! 0.96$ with $C \!=\! 3$, which is the only run of the $112$ that did not reach $t \!=\! 1$.
+% We therefore choose $\varepsilon \!=\! C\,h/U$ for the flow, the time step within \eqref{eq:softened-time-step}, and the largest $\alpha$ below both bounds.
+% Since the second bound grows as $1/\tstep$, halving the time step doubles the usable $\alpha$.
+% In our single-threaded runs, each step of our integrator costs $5$ to $10$ times one of \citet{Gallouet2018Lagrangian}, since its Newton solve has $d \!+\! 1$ unknowns per particle instead of one.
+%
+% \begin{figure*}[t]
+%   \centering
+%   \includegraphics[width=\textwidth]{figures/flow-gma}
+%   \caption{Four-vortex flow, $n \!=\! 5000$, $t \!\in\! [0, 1]$: the integrator of \citet{Gallouet2018Lagrangian} (GM) against ours, for $\tstep \!\in\! \{0.01, 0.005, 0.0025, 0.001\}$ and $\varepsilon \!=\! C\,\tstep$, $C \!\in\! \{1, 2, 3, 5, 10\}$.
+%   (a)~Velocity error at $t \!=\! 1$ against the steady field, for every run: the runs with the same $\varepsilon$ nearly coincide, whatever the time step and $\alpha$.
+%   (b)~Centroid residual of the volume-constrained diagram at the particles, averaged over the run (and over the runs with the same $\varepsilon$).
+%   (c)~The same residual over time, with $\tstep \!=\! 0.01$: ours with $\varepsilon \!=\! 10\,\tstep$ and $\alpha \!=\! 8$ has the residual of GM with $\varepsilon \!=\! \tstep$, and the flow of GM with $\varepsilon \!=\! 10\,\tstep$.}
+%   \label{fig:flow-gma}
+% \end{figure*}
+%
+% \begin{figure*}[t]
+%   \centering
+%   \includegraphics[width=\textwidth]{figures/flow-gma-cells}
+%   \caption{Cells at $t \!=\! 1$ of the three runs of Figure~\ref{fig:flow-gma}c in the window $[0, 0.2] \times [0.15, 0.35]$, filled by their normalized second moment, with the particles in black. The cells are as irregular with ours as with GM at the same $\varepsilon$: $\alpha$ lowers the centroid residual, while the regularity of the cells is set by $\varepsilon$.}
+%   \label{fig:flow-gma-cells}
+% \end{figure*}
+%
+% \incnote{Runs: experiments/pp2d/run\_gma\_dt\_eps.py (runs/gma-dt-eps), residual of the volume-constrained diagram with runPP2D --f-residual, figures by experiments/pp2d/plot\_gma\_figures.py; details in experiments/pp2d/PP\_GA\_REPORT.md, section 7. To add: Power Particles with the softened diagram, the band and radial four-vortex inputs, and the splash.}
+%
+% \revnote{The paragraph ``Choice of $\alpha$'' (the rule $\alpha \!=\! 0.028$) was superseded on 2026-11-30 by the sweep below and is commented out.}
+% % \paragraph{Choice of $\alpha$.}
+% % The penalty-based integrator keeps one stiffness $\alpha$ for the whole run.
+% % Two conditions bound it.
+% % The time step must satisfy \eqref{eq:softened-time-step}, which for $\tstep \!=\! 0.01$ allows $\alpha$ up to about $4 \cdot 10^4$, so it is not the binding one.
+% % The binding condition is the distinctness of the generators, estimated by \eqref{eq:regularized-practical} with the current centroid gaps $|\centroid_i \!-\! \qq_i|$.
+% % These gaps grow as the flow moves the particles away from their centroids, and the estimate falls with them: on the uniform four-vortex case it drops from about $2$ at step $20$ to $0.03$ at step $100$.
+% % A stiffness above the estimate stalls the Newton solve, as two generators approach each other.
+% % We therefore take $\alpha$ at $0.99$ times the estimate at the end of the run, $\alpha \!=\! 0.028$.
+% % With this value all three four-vortex examples run for $100$ steps, while the fixed values $0.1$, $0.5$ and $1$ fail at steps $100$, $70$ and $55$ on the uniform case.
+% % The estimate is not guaranteed, but it held in all of these runs.
+% % For longer runs it decreases further, so $\alpha$ has to be chosen for the final time; lowering $\alpha$ during a run would change the dynamics being integrated rather than its discretization.
+% % As $\alpha \!\to\! 0$ the scheme tends to the one of \citet{Gallouet2018Lagrangian}, so this choice keeps the comparison with it close to its limit.
 
 % TODO: compare the constrained (Sec. 5.2) and penalty-based (Sec. 5.3) integrators against Power Particles [deGoes2015PowerParticles] and the scheme of [Gallouet2018Lagrangian].
 % Metrics to report: energy drift over time, centroid--particle gap, volume error, divergence, Newton iterations per step, maximum stable time step, and sensitivity to alpha and epsilon.

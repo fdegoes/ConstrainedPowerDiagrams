@@ -247,7 +247,52 @@ is the original PP.
   `Integrator::Result::_diagramSeconds`. Scripts: `run_pp_diagram.py` (`--flow`, `--tol`),
   `plot_ppa_figure.py`. Paper: latex/flow.tex sec:flow-pp-softened (backup flow_v8.tex).
 
-## 10. Open items
+## 10. GM against GMa over dt, eps = C h / U0 and alpha (2026-12-01)
+
+`run_pp_diagram.py --method gm --tol 1e-4 --frame-every 1 --cleanup` (stats in `stats.json` per run,
+frames deleted). dt in {0.005, 0.01, 0.02, 0.03}, C in {1/8, 1/4, 1/2, 1} (eps = 0.018 to 0.141),
+alpha in {0, 1, ..., 32}; uniform, band, radial; (dt, alpha) with dt >= 2 eps / sqrt(1 + alpha)
+skipped (18 per layout); 94 runs per layout. Same gap stats as section 9 (diagram used by each
+method), plus velocity error against the steady field and K(1)/K(0). Outputs:
+`runs/gm-diagram-tol0.0001-<layout>/`, tables in `runs/gm-diagram-dt-<layout>.log`.
+
+- **eps sets the flow; dt and alpha barely change it.** GM, uniform, every dt within +-0.01:
+  eps = 0.018 / 0.035 / 0.071 / 0.141 give velocity error 0.65 / 0.35 / 0.17 / 0.076 and
+  K(1)/K(0) 0.60 / 0.84 / 0.94 / 0.98. The rms gap grows with eps:
+  0.0097 / 0.0108 / 0.0158 / 0.0445 h.
+- **GMa replaces a stiff GM with a soft eps plus alpha.** At eps = 0.141 (uniform, dt = 0.01):
+  alpha = 2 gives rms gap 0.0161 h (GM at eps = 0.071: 0.0158 h); alpha = 4 gives 0.0096 h (GM at
+  eps = 0.018: 0.0097 h); alpha = 8 gives 0.0052 h, below every GM run. At alpha = 4 the worst gap
+  is 0.048 h against 0.17 h, the velocity error 0.06 against 0.65, and K(1)/K(0) 0.98 against
+  0.60. So eps can be 8x larger (64x less stiff) at equal gaps. Band and radial agree.
+- **dt:** no effect within the grid. The stability bound allows dt < 0.035 for GM at eps = 0.018,
+  against dt < 0.13 for GMa at eps = 0.141 with alpha = 4. Tested in section 11.
+- **Failures** (Newton stall at t = 0.6-0.99) do not depend on dt; they depend on eps and on the
+  layout, not monotonically. eps = 0.035: from alpha = 16 (uniform, radial) or 4 (band).
+  eps = 0.071: radial from alpha = 4, band at 32. eps = 0.141: alpha = 32 in some runs only. At the
+  default eps = h / U0, alpha <= 16 completes everywhere. PP's rule alpha = c h / (dt U0) does not
+  carry over: in GM the gaps are set by eps, not dt.
+- **Cost:** 1.0-2.2 Newton iterations per step for GM against 4.5-6.2 for GMa, and 6-10x the solve
+  time. Wall times with 5 concurrent jobs, about 2x the PP sweep's.
+
+## 11. GM against GMa at larger dt (2026-12-01)
+
+Same driver with `--cfl 1000` (no CFL substeps; every step is one substep, checked), dt in
+{0.03, 0.05, 0.075, 0.1}, C in {1/8, 1/2, 1}, alpha in {0, 2, 4, 8, 16}; three layouts, 29 runs each.
+Outputs: `runs/gm-largedt-<layout>/`.
+
+- GM at the stiff eps = 0.018 cannot run beyond dt = 0.035 (every dt >= 0.05 is skipped by the bound).
+- GMa at eps = 0.141 with alpha = 4 gives the same results at every dt up to 0.1: rms gap
+  0.0098-0.0104 h, velocity error 0.054-0.058, K(1)/K(0) 0.974-0.977, on all three layouts.
+- Equal gaps: GM eps = 0.018 at dt = 0.03 (rms 0.0107 h, error 0.67, K 0.64) against GMa
+  eps = 0.141, alpha = 4 at dt = 0.1 (0.0101 h, 0.056, 0.98): a 3x larger step than GM's largest
+  stable one, a 12x smaller velocity error, about 2x the solve time per run (uniform and band:
+  3.0 s against 1.5 s; radial timings noisy).
+- alpha limit: radial dt = 0.05 alpha = 16 stops at t = 0.95; at eps = h / U0, alpha <= 8 completes
+  in all runs of sections 10 and 11. At C = 1/2, radial fails from alpha = 2 at dt = 0.075 and from
+  alpha = 8 at dt = 0.03.
+
+## 12. Open items
 
 1. Decide the alpha baseline (see section 6).
 2. Run GMa at kappa >= 50 across an alpha grid. Done in section 7 (kappa = 100 to 1e6).

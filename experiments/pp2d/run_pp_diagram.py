@@ -61,9 +61,38 @@ def spacing_and_speed(flow):
 
 
 FRAME_EVERY = [0.1]  # time between the saved frames (--frame-every); the last frame gives the velocity error
+CLEANUP = [False]
+CFL = [None]  # --cfl: CFL number of runPP2D's substeps (None: the default 1); a large value disables them  # --cleanup: after its statistics are saved to stats.json, delete the frames of a run
 
 
 def run(job):
+    """The statistics of one run: from its stats.json if it has one, else from its outputs (running it if
+    needed), then saved to stats.json; with --cleanup, its frame CSVs are deleted afterwards."""
+    method, epsC, flow, dt, alpha, capped, tol, out = job
+    d = _run_dir(job)
+    cached = os.path.join(d, "stats.json")
+    if os.path.exists(cached):
+        import json
+        return {k: (float("nan") if v is None and k not in ("epsC",) else v) for k, v in json.load(open(cached)).items()}
+    res = _run(job)
+    import json
+    with open(cached, "w") as f:
+        json.dump({k: (None if isinstance(v, float) and np.isnan(v) else (float(v) if isinstance(v, np.floating)
+                                                                            else v)) for k, v in res.items()}, f)
+    if CLEANUP[0]:
+        for p in glob.glob(os.path.join(d, "frame_*.csv")):
+            os.remove(p)
+    return res
+
+
+def _run_dir(job):
+    method, epsC, flow, dt, alpha, capped, tol, out = job
+    if method == "gm":
+        return os.path.join(out, "dt%g" % dt, "C%g" % epsC, "F" if alpha == 0 else "Ga-alpha%g" % alpha)
+    return os.path.join(out, "dt%g" % dt, "F" if alpha == 0 else "Ga-alpha%g" % alpha)
+
+
+def _run(job):
     method, epsC, flow, dt, alpha, capped, tol, out = job
     h, U0 = spacing_and_speed(flow)
     eps = epsC * h / U0 if method == "gm" else np.nan
@@ -76,6 +105,8 @@ def run(job):
         param = os.path.join(d, "param.txt")
         with open(param, "w") as f:
             f.write("dt: %r\ncap_tol: 1e-6\ncap_max_iters: 5\n" % dt)
+            if CFL[0] is not None:
+                f.write("cfl: %r\n" % CFL[0])
         cmd = [BIN, os.path.join(INPUTS, "square.line"), os.path.join(INPUTS, FLOWS[flow]), param, d,
                "--frames", str(int(round(1 / dt))), "--csv-every", str(max(1, int(round(FRAME_EVERY[0] / dt)))), "--lloydtol", "1e-6",
                "--volumetol", repr(tol), "--threads", "1"]
@@ -110,6 +141,7 @@ def run(job):
     # Row k >= 1: the diagram computed at the start of step k.
     t, R, gap, K = col("t"), col("centroidResidual")[1:], col("maxCentroidGap")[1:], col("kinetic")
     iters = col("iterations")[1:]
+    substeps = col("substeps")[1:]
     tm = os.path.join(d, "timing.csv")
     T = np.loadtxt(tm, delimiter=",", skiprows=1, ndmin=2) if os.path.exists(tm) else np.full((1, 3), np.nan)
     # Per step k: the volume-weighted rms gap sqrt(R_k / sum Vbar) (sum Vbar = 1, the area) and the largest
@@ -120,6 +152,7 @@ def run(job):
                 completed=int(len(t) == steps + 1 and t[-1] >= steps * dt - 1e-9), rms_mean=rms.mean(), rms_max=rms.max(), gap_mean=big.mean(),
                 gap_max=big.max(), solve_ms=1e3 * T[:, 2].mean(), step_ms=1e3 * T[:, 1].mean(), t_end=t[-1], at_cap=np.mean(iters >= CAP) if capped else np.nan, mean_R=R.mean(), max_R=R.max(), max_gap_h=gap.max() / H,
                 max_vol=col("maxVolumeError")[1:].max(), iters=iters.mean(), K_end=K[-1] / K[0],
+                max_substeps=substeps.max(),
                 err_end=velocity_error(frames[-1]), wall=float(open(os.path.join(d, "wall.txt")).read().split()[0]))
 
 
@@ -137,10 +170,15 @@ def main():
     ap.add_argument("--no-plot", action="store_true")
     ap.add_argument("--frame-every", type=float, default=0.1,
                     help="time between the saved frames (1: the first and the last frame only)")
+    ap.add_argument("--cfl", type=float, help="CFL number of the substeps (default 1; large: no substeps)")
+    ap.add_argument("--cleanup", action="store_true",
+                    help="delete the frames of each run once its statistics are saved to stats.json")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--out")
     a = ap.parse_args()
     FRAME_EVERY[0] = a.frame_every
+    CLEANUP[0] = a.cleanup
+    CFL[0] = a.cfl
     runs = os.path.join(ROOT, "experiments", "pp2d", "runs")
     name = "pp-diagram-cap%d" % CAP if a.capped else "pp-diagram"
     if a.method == "gm":
