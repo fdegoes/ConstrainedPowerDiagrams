@@ -62,7 +62,9 @@ def spacing_and_speed(flow):
 
 FRAME_EVERY = [0.1]  # time between the saved frames (--frame-every); the last frame gives the velocity error
 CLEANUP = [False]
-CFL = [None]  # --cfl: CFL number of runPP2D's substeps (None: the default 1); a large value disables them  # --cleanup: after its statistics are saved to stats.json, delete the frames of a run
+CFL = [None]
+VIDEO = [None]  # --video: directory of the gap videos (render_gaps.py), made before the cleanup
+KEEP_EVERY = 0.1  # with --cleanup: the frames kept (every 0.1 of time, for plot_gap_frames.py)  # --cfl: CFL number of runPP2D's substeps (None: the default 1); a large value disables them  # --cleanup: after its statistics are saved to stats.json, delete the frames of a run
 
 
 def run(job):
@@ -79,27 +81,50 @@ def run(job):
     with open(cached, "w") as f:
         json.dump({k: (None if isinstance(v, float) and np.isnan(v) else (float(v) if isinstance(v, np.floating)
                                                                             else v)) for k, v in res.items()}, f)
+    if VIDEO[0] and glob.glob(os.path.join(d, "frame_*.csv")):
+        os.makedirs(VIDEO[0], exist_ok=True)
+        name = os.path.relpath(d, out).replace(os.sep, "_")
+        title = "%s %s dt %g%s alpha %g" % (flow, method, dt, "" if method == "pp" else " eps %.3f" % res["eps"],
+                                            alpha)
+        subprocess.call([sys.executable, os.path.join(HERE, "render_gaps.py"), d, "--out",
+                         os.path.join(VIDEO[0], name + ".mp4"), "--title", title],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if CLEANUP[0]:
-        for p in glob.glob(os.path.join(d, "frame_*.csv")):
-            os.remove(p)
+        # Keep the frames every KEEP_EVERY of time and the last one; delete the others.
+        frames = sorted(glob.glob(os.path.join(d, "frame_*.csv")))
+        every = max(1, int(round(KEEP_EVERY / dt)))
+        for p in frames[:-1]:
+            if int(os.path.basename(p)[6:10]) % every:
+                os.remove(p)
     return res
+
+
+def _eps(method, epsC, flow, dt):
+    """eps of GM: C h / U0, or C dt for epsC = ("dt", C) (--epsdt)."""
+    if method != "gm":
+        return np.nan
+    if isinstance(epsC, (tuple, list)):
+        return epsC[1] * dt
+    h, U0 = spacing_and_speed(flow)
+    return epsC * h / U0
+
+
+def _eps_name(epsC):
+    return "Cdt%g" % epsC[1] if isinstance(epsC, (tuple, list)) else "C%g" % epsC
 
 
 def _run_dir(job):
     method, epsC, flow, dt, alpha, capped, tol, out = job
     if method == "gm":
-        return os.path.join(out, "dt%g" % dt, "C%g" % epsC, "F" if alpha == 0 else "Ga-alpha%g" % alpha)
+        return os.path.join(out, "dt%g" % dt, _eps_name(epsC), "F" if alpha == 0 else "Ga-alpha%g" % alpha)
     return os.path.join(out, "dt%g" % dt, "F" if alpha == 0 else "Ga-alpha%g" % alpha)
 
 
 def _run(job):
     method, epsC, flow, dt, alpha, capped, tol, out = job
     h, U0 = spacing_and_speed(flow)
-    eps = epsC * h / U0 if method == "gm" else np.nan
-    if method == "gm":
-        d = os.path.join(out, "dt%g" % dt, "C%g" % epsC, "F" if alpha == 0 else "Ga-alpha%g" % alpha)
-    else:
-        d = os.path.join(out, "dt%g" % dt, "F" if alpha == 0 else "Ga-alpha%g" % alpha)
+    eps = _eps(method, epsC, flow, dt)
+    d = _run_dir(job)
     if not os.path.exists(os.path.join(d, "wall.txt")):
         os.makedirs(d, exist_ok=True)
         param = os.path.join(d, "param.txt")
@@ -132,7 +157,7 @@ def _run(job):
     if len(rows) < 2 or not frames:
         # Failed before the first step (e.g. Initialize), or wrote no frame: a row of NaNs.
         nan = float("nan")
-        return dict(method=method, epsC=epsC, eps=eps, flow=flow, dt=dt, alpha=alpha, c=alpha * dt * U0 / h, tol=tol,
+        return dict(method=method, epsC=_eps_name(epsC) if method == "gm" else None, eps=eps, flow=flow, dt=dt, alpha=alpha, c=alpha * dt * U0 / h, tol=tol,
                     completed=0, rms_mean=nan, rms_max=nan, gap_mean=nan, gap_max=nan, solve_ms=nan, step_ms=nan,
                     t_end=float(rows[-1]["t"]) if rows else 0.0, at_cap=nan, mean_R=nan, max_R=nan, max_gap_h=nan,
                     max_vol=nan, iters=nan, K_end=nan, err_end=nan,
@@ -148,7 +173,7 @@ def _run(job):
     # gap max_i |c_i - q_i|, both in mean spacings h; then their mean and max over the steps.
     rms, big = np.sqrt(R / 1.0) / H, gap / H
     steps = int(round(1 / dt))
-    return dict(method=method, epsC=epsC, eps=eps, flow=flow, dt=dt, alpha=alpha, c=alpha * dt * U0 / h, tol=tol,
+    return dict(method=method, epsC=_eps_name(epsC) if method == "gm" else None, eps=eps, flow=flow, dt=dt, alpha=alpha, c=alpha * dt * U0 / h, tol=tol,
                 completed=int(len(t) == steps + 1 and t[-1] >= steps * dt - 1e-9), rms_mean=rms.mean(), rms_max=rms.max(), gap_mean=big.mean(),
                 gap_max=big.max(), solve_ms=1e3 * T[:, 2].mean(), step_ms=1e3 * T[:, 1].mean(), t_end=t[-1], at_cap=np.mean(iters >= CAP) if capped else np.nan, mean_R=R.mean(), max_R=R.max(), max_gap_h=gap.max() / H,
                 max_vol=col("maxVolumeError")[1:].max(), iters=iters.mean(), K_end=K[-1] / K[0],
@@ -166,6 +191,10 @@ def main():
                     help="pp: Power Particles (F or G_alpha diagram); gm: GM (alpha = 0) or GMa over --epsC")
     ap.add_argument("--epsC", nargs="+", type=float, default=[0.125, 0.25, 0.5, 1.0],
                     help="gm: eps = C h / U0; (dt, alpha) with dt >= 2 eps / sqrt(1 + alpha) are skipped")
+    ap.add_argument("--epsdt", nargs="*", type=float, default=[],
+                    help="gm: also eps = C dt for these C (e.g. 1: the eps = dt of Levy's course)")
+    ap.add_argument("--video", action="store_true",
+                    help="a gap video per run (render_gaps.py) in <out>/videos, from the frames of --frame-every")
     ap.add_argument("--tol", type=float, default=1e-8, help="volume and centroid tolerance of the solves")
     ap.add_argument("--no-plot", action="store_true")
     ap.add_argument("--frame-every", type=float, default=0.1,
@@ -186,17 +215,18 @@ def main():
     if a.tol != 1e-8 or a.flow != "uniform" or a.method == "gm":
         name += "-tol%g-%s" % (a.tol, a.flow)
     out = os.path.abspath(a.out or os.path.join(runs, name))
+    VIDEO[0] = os.path.join(out, "videos") if a.video else None
     h, U0 = spacing_and_speed(a.flow)
     if a.method == "gm":
         jobs, skipped = [], []
         for dt in a.dt:
-            for C in a.epsC:
+            for C in list(a.epsC) + [("dt", c) for c in a.epsdt]:
                 for x in [0.0] + a.alpha:
-                    eps = C * h / U0
+                    eps = _eps("gm", C, a.flow, dt)
                     (jobs if dt < 2 * eps / np.sqrt(1 + x) else skipped).append(
                         ("gm", C, a.flow, dt, x, a.capped, a.tol, out))
         print("skipped (dt >= 2 eps / sqrt(1 + alpha)): " +
-              ", ".join("dt %g C %g alpha %g" % (j[3], j[1], j[4]) for j in skipped))
+              ", ".join("dt %g %s alpha %g" % (j[3], _eps_name(j[1]), j[4]) for j in skipped))
     else:
         jobs = [("pp", None, a.flow, dt, x, a.capped, a.tol, out) for dt in a.dt for x in [0.0] + a.alpha]
     jobs.sort(key=lambda j: j[3])
@@ -216,7 +246,7 @@ def main():
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for r in sorted(res, key=lambda r: (r["dt"], r["eps"] if r["method"] == "gm" else 0, r["alpha"])):
         print("| %g | %s | %s | %.2f | %.2f%s | %.4f | %.4f | %.3f | %.3f | %.1e | %.1f | %.0f | %.0f | %.4f | %.4f |" % (
-            r["dt"], "-" if r["method"] == "pp" else "%.3f (C %g)" % (r["eps"], r["epsC"]),
+            r["dt"], "-" if r["method"] == "pp" else "%.3f (%s)" % (r["eps"], r["epsC"]),
             ("F" if r["method"] == "pp" else "GM") if r["alpha"] == 0 else "G, alpha = %g" % r["alpha"], r["c"],
             r["t_end"],
             "" if r["completed"] else " (failed)", r["rms_mean"], r["rms_max"],
