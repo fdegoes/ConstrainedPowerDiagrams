@@ -15,9 +15,16 @@ without disks. As in the lifting inset
 (latex/figures/lifting.tex), a disk is filled with a medium tint of its cell's
 colour and outlined in a dark shade of it.
 
+With --volumes ... ovt, the OVT cases (benchmarks/ovt/ovt.py) are drawn too, at
+n = --ovt-n (their anisotropy is invisible at n = 10), one per Hessian ratio
+(the noise index), as synthetic-noise<k>-ovt.pdf. Their generators lie far
+outside the square, so they are drawn without generators and disks, and their
+weights do not enter the disk scale of the other panels.
+
 Usage:
   external/bourne/.venv/bin/python benchmarks/synthetic/gallery.py
       [--n 10] [--seed 1] [--out latex/figures/synthetic] [--no-generators] [--no-disks]
+      [--volumes uniform voronoi ovt] [--ovt-n 100]
 """
 
 import argparse
@@ -132,23 +139,26 @@ def main():
     ap.add_argument("--out", default=os.path.join(G.ROOT, "latex", "figures", "synthetic"))
     ap.add_argument("--no-generators", dest="generators", action="store_false")
     ap.add_argument("--no-disks", dest="disks", action="store_false", help="omit the weight disks")
+    ap.add_argument("--volumes", nargs="+", default=list(G.VOLUMES))
+    ap.add_argument("--ovt-n", type=int, default=100, help="n of the OVT panels")
     args = ap.parse_args()
     # 2D only: the drawing clips the cells to the unit square.
     os.makedirs(args.out, exist_ok=True)
-    cols = colors(args.n, args.seed)
-    cases = {(noise, vol): G.make_case(args.results, args.n, noise, vol, args.seed)
-             for noise in G.NOISE for vol in G.VOLUMES}
-    wmax = max(np.abs(c["weights"] - c["weights"].mean()).max() for c in cases.values())
+    cases = {(noise, vol): G.make_case(args.results, args.ovt_n if vol == "ovt" else args.n, noise, vol, args.seed)
+             for noise in G.NOISE for vol in args.volumes}
+    wmax = max([np.abs(c["weights"] - c["weights"].mean()).max() for (_, vol), c in cases.items() if vol != "ovt"]
+               or [0.0])
     for (noise, vol), c in cases.items():
+        cols = colors(c["n"], args.seed)
         Y, w, V = c["truth"], c["weights"], c["volumes"]
         radii = DISK_R0 + DISK_R1 * (w - w.mean()) / wmax if wmax > 0 else np.full(len(w), DISK_R0)
         cells = power_cells(Y, w)
         err = max(abs(area(p) - v) if p else v for p, v in zip(cells, V))
         assert err < 1e-9, "%s: cell volumes off by %g" % (c["name"], err)
         path = os.path.join(args.out, "synthetic-noise%d-%s.pdf" % (noise, vol))
-        draw(path, cells, Y, radii, cols, args.generators, args.disks and vol != "voronoi")
+        draw(path, cells, Y, radii, cols, args.generators and vol != "ovt", args.disks and vol not in ("voronoi", "ovt"))
         print("%s  V max/min %.2f  |w|/h^2 %.2f  ->  %s" % (
-            c["name"], V.max() / V.min(), np.abs(w - w.mean()).max() * args.n, os.path.relpath(path)))
+            c["name"], V.max() / V.min(), np.abs(w - w.mean()).max() * c["n"], os.path.relpath(path)))
 
 
 if __name__ == "__main__":

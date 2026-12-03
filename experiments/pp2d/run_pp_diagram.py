@@ -4,7 +4,7 @@ argmax G_alpha at the sites (generators = sites + shifts), both solved to the sa
 (runPP2D --fdiagram [--gadiagram --alpha A]). The pressure solve and the advection (sigma = 1) then use
 the generators and centroids of that diagram.
 
-Four-vortex flow (uniform, n = 5000, t = 1). For each run, from energy.csv: the centroid residual
+Four-vortex flow (uniform, n = 5000, t = 1; --t-end T: up to t = T). For each run, from energy.csv: the centroid residual
 R = sum_i Vbar_i |c_i - q_i|^2 of the diagram right after it is computed at the sites q^k (mean and max
 over the steps), the largest centroid gap max_i |c_i - q_i| (in mean spacings h), the largest volume
 error, the Newton iterations per step, K(1)/K(0), and the velocity error at t = 1 against the steady
@@ -60,6 +60,7 @@ def spacing_and_speed(flow):
     return 1 / np.sqrt(len(v)), np.linalg.norm(v, axis=1).max()
 
 
+T_END = [1.0]  # --t-end: the end time of every run
 FRAME_EVERY = [0.1]  # time between the saved frames (--frame-every); the last frame gives the velocity error
 CLEANUP = [False]
 CFL = [None]
@@ -133,7 +134,7 @@ def _run(job):
             if CFL[0] is not None:
                 f.write("cfl: %r\n" % CFL[0])
         cmd = [BIN, os.path.join(INPUTS, "square.line"), os.path.join(INPUTS, FLOWS[flow]), param, d,
-               "--frames", str(int(round(1 / dt))), "--csv-every", str(max(1, int(round(FRAME_EVERY[0] / dt)))), "--lloydtol", "1e-6",
+               "--frames", str(int(round(T_END[0] / dt))), "--csv-every", str(max(1, int(round(FRAME_EVERY[0] / dt)))), "--lloydtol", "1e-6",
                "--volumetol", repr(tol), "--threads", "1"]
         if method == "gm":
             # GM (alpha = 0) or GMa, with the stiffness 1 / eps^2 of the time scale eps = C h / U0.
@@ -172,7 +173,7 @@ def _run(job):
     # Per step k: the volume-weighted rms gap sqrt(R_k / sum Vbar) (sum Vbar = 1, the area) and the largest
     # gap max_i |c_i - q_i|, both in mean spacings h; then their mean and max over the steps.
     rms, big = np.sqrt(R / 1.0) / H, gap / H
-    steps = int(round(1 / dt))
+    steps = int(round(T_END[0] / dt))
     return dict(method=method, epsC=_eps_name(epsC) if method == "gm" else None, eps=eps, flow=flow, dt=dt, alpha=alpha, c=alpha * dt * U0 / h, tol=tol,
                 completed=int(len(t) == steps + 1 and t[-1] >= steps * dt - 1e-9), rms_mean=rms.mean(), rms_max=rms.max(), gap_mean=big.mean(),
                 gap_max=big.max(), solve_ms=1e3 * T[:, 2].mean(), step_ms=1e3 * T[:, 1].mean(), t_end=t[-1], at_cap=np.mean(iters >= CAP) if capped else np.nan, mean_R=R.mean(), max_R=R.max(), max_gap_h=gap.max() / H,
@@ -202,10 +203,12 @@ def main():
     ap.add_argument("--cfl", type=float, help="CFL number of the substeps (default 1; large: no substeps)")
     ap.add_argument("--cleanup", action="store_true",
                     help="delete the frames of each run once its statistics are saved to stats.json")
+    ap.add_argument("--t-end", type=float, default=1.0, help="end time of the runs (default 1)")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--out")
     a = ap.parse_args()
     FRAME_EVERY[0] = a.frame_every
+    T_END[0] = a.t_end
     CLEANUP[0] = a.cleanup
     CFL[0] = a.cfl
     runs = os.path.join(ROOT, "experiments", "pp2d", "runs")
@@ -242,7 +245,7 @@ def main():
     print("h = %.4f, U0 = %.4f, h / (dt U0) = %s" % (h, U0, ", ".join("%.2f (dt %g)" % (h / (dt * U0), dt)
                                                                      for dt in sorted(a.dt))))
     print("| dt | eps | diagram | c | t reached | rms gap: mean | rms gap: max | max gap: mean | max gap: max "
-          "| max vol err | iters/step | solve ms/step | step ms | K(1)/K(0) | vel err (1) |")
+          "| max vol err | iters/step | solve ms/step | step ms | K(T)/K(0) | vel err (T) |, T = %g" % T_END[0])
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for r in sorted(res, key=lambda r: (r["dt"], r["eps"] if r["method"] == "gm" else 0, r["alpha"])):
         print("| %g | %s | %s | %.2f | %.2f%s | %.4f | %.4f | %.3f | %.3f | %.1e | %.1f | %.0f | %.0f | %.4f | %.4f |" % (

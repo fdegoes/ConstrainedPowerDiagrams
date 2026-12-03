@@ -85,9 +85,9 @@ def subgrad_sites(Z):
     return (Z - np.min(Z) + .02) / (np.max(Z) - np.min(Z) + .02)
 
 
-def our_seconds():
-    """Our time per synthetic case (results/ours.csv)."""
-    return {r["case"]: float(r["seconds"]) for r in csv.DictReader(open(OURS))} if os.path.exists(OURS) else {}
+def our_seconds(path=OURS):
+    """Our time per synthetic case (results/ours.csv, or --ours)."""
+    return {r["case"]: float(r["seconds"]) for r in csv.DictReader(open(path))} if os.path.exists(path) else {}
 
 
 def case_cap(c, override, ours):
@@ -258,9 +258,10 @@ def main():
     ap.add_argument("--out", default=None, help="default: benchmarks/synthetic/results or benchmarks/bourne/"
                                                 "results/theirs-realizable")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--ours", default=OURS, help="our results (ours.csv of run_synthetic.py) that set the time caps")
     args = ap.parse_args()
     args.out = args.out or OUT[args.set]
-    override, ours = args.max_seconds, our_seconds() if args.set == "synthetic" else {}
+    override, ours = args.max_seconds, our_seconds(args.ours) if args.set == "synthetic" else {}
     if args.set == "realizable":
         args.method = [m for m in args.method if m != "slsqp"]
     if args.max_n is not None:

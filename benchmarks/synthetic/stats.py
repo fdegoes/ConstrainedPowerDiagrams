@@ -14,7 +14,7 @@ Ranges are min-max over the cases.
 
 Usage:
   external/bourne/.venv/bin/python benchmarks/synthetic/stats.py
-      [--dim 2] [--out benchmarks/synthetic/results(3d)] [--md stats.md]
+      [--dim 2] [--out benchmarks/synthetic/results(3d)] [--md stats.md] [--volumes ovt]
 """
 
 import argparse
@@ -63,20 +63,27 @@ def main():
     ap.add_argument("--dim", type=int, default=2, choices=[2, 3])
     ap.add_argument("--out", default=None, help="default: results (2D) or results3d (3D)")
     ap.add_argument("--md", default=None, help="also write the tables to this markdown file")
+    ap.add_argument("--volumes", nargs="+", default=list(G.VOLUMES), help="e.g. ovt")
     args = ap.parse_args()
     if args.out is None:
         args.out = os.path.join(HERE, "results" if args.dim == 2 else "results3d")
     rows = []
     for n in NS:
         for noise in G.NOISE:
-            for vol in G.VOLUMES:
+            for vol in args.volumes:
                 for seed in SEEDS:
                     r = case_stats(G.make_case(args.out, n, noise, vol, seed, dim=args.dim))
                     r.update(n=n, noise=noise, vol=vol)
                     rows.append(r)
         print("n = %d done" % n, file=sys.stderr)
-    by_level = [("%d (rho %.2f), %s" % (k, G.NOISE_SPACING[k], v), [r for r in rows if r["noise"] == k and r["vol"] == v])
-                for k in G.NOISE for v in G.VOLUMES]
+    def level(k, v):
+        if v == "ovt":
+            sys.path.insert(0, os.path.join(G.ROOT, "benchmarks", "ovt"))
+            import ovt
+            return "%d (R %g), ovt" % (k, ovt.RATIOS[k])
+        return "%d (rho %.2f), %s" % (k, G.NOISE_SPACING[k], v)
+    by_level = [(level(k, v), [r for r in rows if r["noise"] == k and r["vol"] == v])
+                for k in G.NOISE for v in args.volumes]
     by_n = [("%d" % n, [r for r in rows if r["n"] == n]) for n in NS]
     text = "%d cases\n\n%s\n\n%s\n" % (len(rows), table(by_level, "noise, volumes"), table(by_n, "n"))
     print(text)

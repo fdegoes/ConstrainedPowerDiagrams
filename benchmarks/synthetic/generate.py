@@ -14,6 +14,11 @@ Axes:
             lognormal50, lognormal100: lognormal volumes with a coefficient of
               variation of 0.5 or 1, at random over the generators (stress set,
               not in the default cases; written to volumes.txt)
+            ovt: anisotropic optimal Voronoi tessellations (benchmarks/ovt/ovt.py),
+              not in the default cases; the noise index selects the Hessian
+              ratio R = 4, 16, 64 (cell aspect up to 2, 4, 8) instead of the
+              spacing, and the generators and weights are the shifted sites
+              of the OVT diagram after ovt.ITERS Lloyd iterations
   seed      of the generators
 
 The targets are the volumes and centroids of the power diagram of Y with the
@@ -120,11 +125,44 @@ def read_data(path):
             "weights": rec["weights"]}
 
 
+def _write_data(path, n, dim, volumes, targets, weights):
+    """data.txt in the format of makeSynthetic."""
+    with open(path, "w") as f:
+        f.write("n %d\n" % n + ("dim %d\n" % dim if dim != 2 else ""))
+        for key, v in (("volumes", volumes), ("targets", targets), ("weights", weights)):
+            f.write(key + " " + " ".join(repr(float(x)) for x in np.ravel(v)) + "\n")
+
+
+def _make_ovt_case(d, n, noise, seed, dim):
+    """An OVT case (see the module docstring): the targets are the realized volumes
+    and centroids of the OVT diagram, its shifted sites and weights the solution."""
+    import sys
+    sys.path.insert(0, os.path.join(ROOT, "benchmarks", "ovt"))
+    import ovt
+    field = ovt.Field(ovt.RATIOS[noise])
+    r = ovt.START_SPACING * (1.0 / n) ** (1.0 / dim)
+    rng = np.random.default_rng([seed, n, noise, dim, 11])
+    x0 = dart_throwing(n, rng, spacing=lambda p: np.full(np.shape(p)[:-1], r), dim=dim)
+    o = ovt.relax(field, x0, ovt.ITERS)
+    if o["empty"]:
+        raise RuntimeError("OVT case %s has %d empty cells" % (d, o["empty"]))
+    _write_data(os.path.join(d, "data.txt"), n, dim, o["V"], o["cbar"], o["w"])
+    med, mx = ovt.aspect_stats(field, o["cbar"])
+    json.dump({"n": n, "dim": dim, "noise": noise, "volumes": "ovt", "seed": seed, "ratio": field.R,
+               "lloydIterations": ovt.ITERS, "lloydResidual": o["residual"], "aspectMedian": med, "aspectMax": mx,
+               "generators": o["p"].ravel().tolist(), "weights": o["w"].tolist(),
+               "cellVolumes": o["V"].tolist(), "centroids": o["cbar"].ravel().tolist()},
+              open(os.path.join(d, "truth.json"), "w"))
+
+
 def make_case(root, n, noise, volumes, seed, force=False, dim=2):
     """Writes the case directory (if needed) and returns its data."""
     d = os.path.join(root, case_name(n, noise, volumes, seed))
     data = os.path.join(d, "data.txt")
-    if force or not os.path.exists(data):
+    if volumes == "ovt" and (force or not os.path.exists(data)):
+        os.makedirs(d, exist_ok=True)
+        _make_ovt_case(d, n, noise, seed, dim)
+    elif force or not os.path.exists(data):
         os.makedirs(d, exist_ok=True)
         Y = generators(n, noise, seed, dim)
         with open(os.path.join(d, "generators.txt"), "w") as f:

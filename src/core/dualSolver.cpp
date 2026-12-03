@@ -205,7 +205,7 @@ DualSolver::_ComputeStep(
 }
 
 void
-DualSolver::_Log(const Result& res, double stepLength) const
+DualSolver::_Log(const Result& res, double stepLength, const JointDual& dual) const
 {
     if (_params._log == nullptr) {
         return;
@@ -225,6 +225,26 @@ DualSolver::_Log(const Result& res, double stepLength) const
         }
         *_params._log << "    facet " << pair.first << "-" << pair.second << " length " << length << std::endl;
     }
+    // The three cells with the largest relative volume error: site, generator, volume against target, and the
+    // arc of its free surface (0 if none).
+    const ShiftedDiagram& d = res._diagram;
+    const std::vector<double>& target = dual.GetVolumes();
+    std::vector<std::pair<double, int>> err;
+    for (int i = 0; i < dual.GetNumSites(); ++i) {
+        err.push_back({std::fabs(d.GetVolume(i) - target[size_t(i)]) / target[size_t(i)], i});
+    }
+    std::partial_sort(err.begin(), err.begin() + std::min<size_t>(3, err.size()), err.end(), std::greater<>());
+    for (size_t k = 0; k < std::min<size_t>(3, err.size()); ++k) {
+        const int i = err[k].second;
+        double arc = 0.0;
+        for (size_t s = 0; s < d.GetNumSurfaces(); ++s) {
+            if (d.GetSurface(s)._i == i) {
+                arc = d.GetSurface(s)._area;
+            }
+        }
+        *_params._log << "    cell " << i << " generator (" << d.GetGenerator(i)[0] << ", " << d.GetGenerator(i)[1]
+                      << ") volume " << d.GetVolume(i) << " target " << target[size_t(i)] << " arc " << arc << std::endl;
+    }
 }
 
 bool
@@ -243,7 +263,7 @@ DualSolver::_TakeLineSearchStep(const JointDual& dual, const Vector& g, const Ve
     }
     res._value = ls._value;
     ++res._iterations;
-    _Log(res, ls._stepLength);
+    _Log(res, ls._stepLength, dual);
     return true;
 }
 
@@ -330,7 +350,7 @@ DualSolver::_TakeDampedStep(const JointDual& dual, const Vector& g, Vector& z, R
             res._diagram = std::move(trial);
             res._value = value;
             ++res._iterations;
-            _Log(res, _mu);
+            _Log(res, _mu, dual);
             return true;
         }
         _mu = std::max(_mu, 1e-300) * _muGrowth;
@@ -481,7 +501,8 @@ CentroidSolver::Solve(
     const std::vector<double>& targets,
     const std::vector<double>& weights,
     const std::vector<double>& volumes,
-    std::vector<double>& shifts)
+    std::vector<double>& shifts,
+    double alpha)
 {
     std::string err;
     if (not _CheckDualInputs(domain, sites, targets, volumes, err)) {
@@ -490,7 +511,10 @@ CentroidSolver::Solve(
     if (weights.size() != volumes.size() or not AreAllFinite(weights)) {
         return _MakeInputError("The fixed weights must be one finite value per site.");
     }
-    JointDual dual(domain, sites, targets, volumes, HUGE_VAL, JointDual::Unknowns::Shifts);
+    if (not (alpha > 0.0)) {
+        return _MakeInputError("The stiffness alpha must be positive.");
+    }
+    JointDual dual(domain, sites, targets, volumes, alpha, JointDual::Unknowns::Shifts);
     dual.SetFixedWeights(weights);
     std::vector<double> w = weights;
     Vector z = _PackInitial(dual, shifts, w);

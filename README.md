@@ -60,6 +60,9 @@ with `SUITESPARSE_PATH` and `EIGEN3_PATH`. It also runs that set's cmake
 
 ## Datasets and benchmarks
 
+To rerun the paper's results (benchmarks, Bourne et al.'s examples, the fitting data and the
+flows), see [REPRODUCE.md](REPRODUCE.md) and the scripts in `reproduce/`.
+
 All benchmarks invert power diagrams: given target volumes V̄ and centroids
 c̄, find generators and weights whose diagram has them. They need the
 `benchBourne` and `makeSynthetic` targets and the Python environment with

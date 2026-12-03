@@ -16,6 +16,7 @@ Usage:
       [--log benchmarks/overnight/2026-11-20/log-synthetic.csv]
       [--out latex/figures/synthetic] [--md stats.md]
   3D: --log benchmarks/synthetic/results3d-linux-2026-11-24/ours.csv --name scaling3d.pdf
+  With the OVT family: --log <the log above> benchmarks/synthetic/results-ovt-linux-<date>/ours.csv
 """
 
 import argparse
@@ -36,7 +37,10 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 # Colour is the volume: blue for uniform, orange for Voronoi (two hues, separable
 # for colour-vision deficiencies). Each panel is one noise level.
 NOISE = {"0": ("low", None), "1": ("mid", None), "2": ("high", None)}  # panel titles
-VOLUMES = {"voronoi": ("o", "-", "Voronoi", "#eb6834"), "uniform": ("s", "--", "uniform", "#2a78d6")}  # marker, line style, label, colour
+VOLUMES = {"voronoi": ("o", "-", "Voronoi", "#eb6834"), "uniform": ("s", "--", "uniform", "#2a78d6"),
+           "ovt": ("^", ":", "OVT", "#1baf7a")}  # marker, line style, label, colour (categorical slots 2, 1, 3)
+# For the OVT cases the noise index is the Hessian ratio R (benchmarks/ovt/ovt.py).
+OVT_RATIOS = {"0": 4, "1": 16, "2": 64}
 INK = "#2b2a27"  # text ink, not a series color
 
 GRID = "#e4e2dc"
@@ -46,7 +50,14 @@ plt.rcParams.update({"font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7, 
 
 
 def load(path):
-    return list(csv.DictReader(open(path)))
+    """The rows of a log; the CSV of run_synthetic.py (our runs only) gets the method and stoppedBy columns
+    of the overnight log."""
+    rows = list(csv.DictReader(open(path)))
+    for r in rows:
+        if "method" not in r:
+            r["method"] = "our H"
+            r["stoppedBy"] = "rule 3" if r["converged"] == "True" else r["status"]
+    return rows
 
 
 def ours(rows):
@@ -121,7 +132,9 @@ def plot_combined(g, path):
     for ax, index, ylabel in ((axes[0], 0, "time (ms)"), (axes[1], 1, "iterations")):
         for vol, (_, _, _, color) in VOLUMES.items():
             for noise, (ls, marker, _) in NOISE_STYLE.items():
-                by_n = g[(noise, vol)]
+                by_n = g.get((noise, vol))
+                if not by_n:
+                    continue
                 ns = np.array(sorted(by_n))
                 med = np.array([band([v[index] for v in by_n[n]])[0] for n in ns])
                 ax.plot(ns, med, ls, color=color, lw=1.2, alpha=0.85, zorder=3)
@@ -130,7 +143,7 @@ def plot_combined(g, path):
             # Linear scaling, through the pooled median at the size nearest to 1000.
             sizes = sorted({n for key in g for n in g[key]})
             n0 = min(sizes, key=lambda n: abs(n - 1000))
-            c = statistics.median(v[0] for key in g for v in g[key][n0]) / n0
+            c = statistics.median(v[0] for key in g for v in g[key].get(n0, [])) / n0
             xs = np.array([10, 10000])
             ax.plot(xs, c * xs, color="#8a8880", lw=0.9, ls=(0, (1, 1.5)), zorder=0)
             ax.annotate("$\\propto n$", (25, c * 25), xytext=(3, -8), textcoords="offset points",
@@ -148,14 +161,19 @@ def plot_combined(g, path):
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
     # one legend for both panels, above them: the volume types (hue) and the noise levels (marker)
-    handles = [Line2D([], [], color=c, lw=1.6, label=lab) for _, (_, _, lab, c) in reversed(list(VOLUMES.items()))]
-    handles += [Line2D([], [], color="#6b6a66", ls="none", marker=m, ms=3.8, label=lab)
-                for _, m, lab in NOISE_STYLE.values()]
+    present = {vol for _, vol in g}
+    handles = [Line2D([], [], color=c, lw=1.6, label=lab) for v, (_, _, lab, c) in reversed(list(VOLUMES.items()))
+               if v in present]
+    # the marker is the noise level, and for OVT the Hessian ratio R
+    handles += [Line2D([], [], color="#6b6a66", ls="none", marker=m, ms=3.8,
+                       label=lab + (" / $R = %d$" % OVT_RATIOS[k] if "ovt" in present else ""))
+                for k, (_, m, lab) in NOISE_STYLE.items()]
     fig.tight_layout(h_pad=0.6, rect=(0, 0, 1, 0.95))
     # the legend centred over the plot boxes (not the figure, whose left part holds the y labels),
     # and the saved figure cropped to its content, so that the paper centres the plots
     box = axes[0].get_position()
-    fig.legend(handles=handles, frameon=False, fontsize=7, loc="upper center", ncol=5, handlelength=1.4,
+    fig.legend(handles=handles, frameon=False, fontsize=7, loc="upper center", ncol=len(handles) if len(handles) <= 5 else 3,
+               handlelength=1.4,
                columnspacing=1.0, handletextpad=0.4, bbox_to_anchor=(0.5 * (box.x0 + box.x1), 1.0))
     fig.savefig(path, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
@@ -188,7 +206,8 @@ def summary(rows, g):
     out.append("Log-log slope of the median time against n (time ~ n^p), per group:")
     for noise, (name, _) in NOISE.items():
         for vol in VOLUMES:
-            out.append(f"- {name} noise, {vol}: p = {slope(g, (noise, vol), 0):.2f}")
+            if (noise, vol) in g:
+                out.append(f"- {name} noise, {vol}: p = {slope(g, (noise, vol), 0):.2f}")
     pooled = collections.defaultdict(list)
     for r in ok:
         pooled[int(r["n"])].append(1000 * float(r["seconds"]))
@@ -224,14 +243,15 @@ def comparison(rows):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--log", default=os.path.join(ROOT, "benchmarks/overnight/2026-11-20/log-synthetic.csv"))
+    ap.add_argument("--log", nargs="+", default=[os.path.join(ROOT, "benchmarks/overnight/2026-11-20/log-synthetic.csv")],
+                    help="one or more logs, concatenated (e.g. the 2026-11-20 log and the OVT ours.csv)")
     ap.add_argument("--out", default=os.path.join(ROOT, "latex/figures/synthetic"))
     ap.add_argument("--md", default=None, help="also write the statistics to this markdown file")
     ap.add_argument("--name", default="scaling.pdf", help="file name of the figure in --out (3D: scaling3d.pdf)")
     ap.add_argument("--panels", action="store_true", help="also write the per-noise-level figures")
     args = ap.parse_args()
 
-    rows = load(args.log)
+    rows = [r for path in args.log for r in load(path)]
     g = groups(ours(rows))
     os.makedirs(args.out, exist_ok=True)
     plot_combined(g, os.path.join(args.out, args.name))

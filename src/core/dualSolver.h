@@ -200,7 +200,7 @@ protected:
 private:
     bool _Start(const JointDual& dual, const Vector& z, Result& res);
     bool _Factorize(const JointDual& dual, const ShiftedDiagram& diagram, Result& res);
-    void _Log(const Result& res, double stepLength) const;
+    void _Log(const Result& res, double stepLength, const JointDual& dual) const;
 
     // Steps of _Solve() (line search for F, damped otherwise); return false to stop with
     // res._status set.
@@ -278,13 +278,16 @@ public:
     //                 residual only, see JointDual)
     // shifts          initial shifts (zeros if the size does not match);
     //                 the solution on return
+    // alpha           stiffness of the softened centroids (eq:regularized-dual
+    //                 with the weights held fixed); infinite for G itself
     Result Solve(
         const Domain& domain,
         const std::vector<double>& sites,
         const std::vector<double>& targets,
         const std::vector<double>& weights,
         const std::vector<double>& volumes,
-        std::vector<double>& shifts);
+        std::vector<double>& shifts,
+        double alpha = HUGE_VAL);
 };
 
 // Maximizes the joint dual H (latex/contributions.tex, eq:joint-dual): cells

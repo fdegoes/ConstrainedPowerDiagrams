@@ -7,6 +7,8 @@ and largest gap of the frame under each panel.
 Usage:
   external/bourne/.venv/bin/python experiments/pp2d/plot_alpha_frames.py --out latex/figures/flow-ppa-long-alpha.pdf \\
       --run DIR:LABEL [--run DIR:LABEL ...] [--t 20] [--frame-dt 0.1] [--gap-ref 0.02]
+With --row LABEL before each group of --run, one row of panels per group (e.g. per layout and time step),
+labelled on the left, with one colour bar for all.
 """
 import argparse
 import os
@@ -30,32 +32,51 @@ plt.rcParams.update({"font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7, 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--row", action="append", help="label of the next row (layout, time step); its runs follow")
     ap.add_argument("--run", action="append", required=True, help="DIR:LABEL, one per panel")
     ap.add_argument("--out", required=True)
     ap.add_argument("--t", type=float, default=20.0, help="time of the frame")
     ap.add_argument("--frame-dt", type=float, default=0.1, help="time between the saved frames")
     ap.add_argument("--gap-ref", type=float, default=0.02, help="gap / h at the darkest colour")
     a = ap.parse_args()
+    # Group the runs by row, in the order of the command line (one unlabelled row without --row).
+    rows, argv = [], sys.argv[1:]
+    for i, v in enumerate(argv):
+        if v == "--row":
+            rows.append((argv[i + 1], []))
+        elif v == "--run":
+            if not rows:
+                rows.append((None, []))
+            rows[-1][1].append(argv[i + 1])
     k = int(round(a.t / a.frame_dt)) - 1  # frames_of() skips frame 0
-    n = len(a.run)
-    fig, axs = plt.subplots(1, n, figsize=(7.0, 7.0 / n + 0.75))
-    for ax, r in zip(np.atleast_1d(axs), a.run):
-        d, label = r.split(":", 1)
-        fr = G.load(G.frames_of(d)[k], G.run_alpha(d))
-        g = np.linalg.norm(fr["c"] - fr["q"], axis=1) * np.sqrt(len(fr["q"]))
-        faces = G.CMAP(np.clip(g / a.gap_ref, 0.0, 1.0))
-        ax.add_collection(PolyCollection(G.R.power_cells(fr["p"], fr["lam"]), facecolors=faces, edgecolors=EDGE,
-                                         linewidths=0.08))
-        ax.add_patch(plt.Rectangle((-0.5, -0.5), 1, 1, fill=False, ec=EDGE, lw=0.5))
-        ax.set_xlim(-0.501, 0.501)
-        ax.set_ylim(-0.501, 0.501)
-        ax.set_aspect("equal")
-        ax.axis("off")
-        ax.set_title(label, fontsize=8, color=INK, pad=2)
-        ax.text(0.5, -0.03, "rms %.4f$h$\nlargest %.3f$h$" % (np.sqrt(np.mean(g ** 2)), g.max()),
-                transform=ax.transAxes, ha="center", va="top", fontsize=6.5, color=INK, linespacing=1.2)
-    fig.subplots_adjust(left=0.005, right=0.995, top=0.9, bottom=0.32, wspace=0.04)
-    cax = fig.add_axes([0.3, 0.13, 0.4, 0.03])
+    n = max(len(r) for _, r in rows)
+    left = 0.035 if rows[0][0] else 0.005
+    side = (1 - left - 0.005 - 0.04 * (n - 1) / n) / n * 7.0  # panel side, inches
+    top, gap, below, bar = 0.2, 0.32, 0.2, 0.62  # title, rms text, between rows and colour bar, inches
+    height = top + len(rows) * (side + gap) + (len(rows) - 1) * below + bar
+    fig = plt.figure(figsize=(7.0, height))
+    for j, (row, runs) in enumerate(rows):
+        y = height - top - side - j * (side + gap + below)
+        for c, r in enumerate(runs):
+            d, label = r.split(":", 1)
+            ax = fig.add_axes([left + c * (side / 7.0 + 0.04 / n), y / height, side / 7.0, side / height])
+            fr = G.load(G.frames_of(d)[k], G.run_alpha(d))
+            g = np.linalg.norm(fr["c"] - fr["q"], axis=1) * np.sqrt(len(fr["q"]))
+            faces = G.CMAP(np.clip(g / a.gap_ref, 0.0, 1.0))
+            ax.add_collection(PolyCollection(G.R.power_cells(fr["p"], fr["lam"]), facecolors=faces, edgecolors=EDGE,
+                                             linewidths=0.08))
+            ax.add_patch(plt.Rectangle((-0.5, -0.5), 1, 1, fill=False, ec=EDGE, lw=0.5))
+            ax.set_xlim(-0.501, 0.501)
+            ax.set_ylim(-0.501, 0.501)
+            ax.set_aspect("equal")
+            ax.axis("off")
+            ax.set_title(label, fontsize=8, color=INK, pad=2)
+            ax.text(0.5, -0.03, "rms %.4f$h$\nlargest %.3f$h$" % (np.sqrt(np.mean(g ** 2)), g.max()),
+                    transform=ax.transAxes, ha="center", va="top", fontsize=6.5, color=INK, linespacing=1.2)
+            if c == 0 and row:
+                ax.text(-0.04, 0.5, row, transform=ax.transAxes, ha="right", va="center", rotation=90, fontsize=7,
+                        color=INK)
+    cax = fig.add_axes([0.3, 0.34 / height, 0.4, 0.08 / height])
     sm = plt.cm.ScalarMappable(cmap=G.CMAP, norm=matplotlib.colors.Normalize(0, a.gap_ref))
     cb = fig.colorbar(sm, cax=cax, orientation="horizontal", extend="max")
     cb.set_label("centroid gap / $h$", fontsize=7, labelpad=1)

@@ -58,6 +58,7 @@ CACHE = os.path.join(HERE, "cache", "convergence")
 OUT = os.path.join(ROOT, "latex", "figures", "convergence.pdf")
 TOL = 1e-8
 LINTHRESH = 1e-3  # s: the time axis is linear below
+TCROP = 20.0  # s: the time axis ends here; a curve that runs on ends in a marker on the right edge
 EVAL_TOL = bc.OT_MIN_REL_TOL  # OT tolerance of the evaluations (relative to min V)
 
 INK = "#2b2a27"
@@ -265,6 +266,9 @@ def plot(runs, args):
             ys = np.maximum([residual(e, args.y) for e in h], 1e-16)
             tmax = max(tmax, xs[-1])
             ax.plot(xs, ys, "-", color=color, lw=1.3 if m == "ours" else 1.0, zorder=3 if m == "ours" else 2)
+            if xs[-1] > args.tcrop:   # runs on past the crop: a marker at the residual of its last iterate before it
+                ax.plot([args.tcrop], [ys[xs <= args.tcrop][-1]], ">", color=color, ms=3.5, mew=0, clip_on=False,
+                        zorder=4)
             if m == "ours":
                 ax.plot(xs, ys, "o", color=color, ms=3.0, mec="white", mew=0.4, lw=0, zorder=4)
         ax.axhline(TOL, color="#8a8880", lw=0.9, ls=(0, (1, 1.5)), zorder=1)
@@ -280,7 +284,7 @@ def plot(runs, args):
         ax.set_axisbelow(True)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
-    axes[1].set_xlim(0, 1.6 * tmax)
+    axes[1].set_xlim(0, args.tcrop if args.tcrop < tmax else 1.6 * tmax)
     axes[1].set_xlabel("time (s)")
     from matplotlib.lines import Line2D
     handles = [Line2D([], [], color=STYLE[m][1], lw=1.3, marker="o" if m == "ours" else None, ms=3.0, mec="white",
@@ -322,6 +326,7 @@ def main():
     ap.add_argument("--y", choices=["max", "centroid"], default="centroid",
                     help="max(eps_w, eps_u) of rule 3, or the centroid residual eps_u alone")
     ap.add_argument("--out", default=OUT)
+    ap.add_argument("--tcrop", type=float, default=TCROP, help="end of the time axis (s)")
     ap.add_argument("--png", action="store_true", help="also write a PNG next to the PDF")
     ap.add_argument("--ebsd", action="store_true", help="print the former EBSD comparison (cache), no figure")
     ap.add_argument("--rerun", action="store_true", help="with --ebsd: recompute the cached histories")

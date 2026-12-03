@@ -14,7 +14,7 @@
 //   domainSizes    the number of vertices of each loop of "domain" (several loops:
 //                  an outer boundary and holes, even-odd rule; one loop by default)
 //   n              number of cells
-//   method m       voronoi | F | H | Halpha
+//   method m       voronoi | diagram | F | centroidal | H | Halpha | Galpha
 //                    voronoi  the power diagram of the sites with zero weights
 //                    diagram  the power diagram of the sites with the weights of
 //                             the "shiftedWeights" record (no solve)
@@ -25,11 +25,14 @@
 //                             the generators are the moved sites
 //                    H        prescribed volumes and centroids (JointSolver)
 //                    Halpha   softened centroids (SoftenedSolver)
+//                    Galpha   softened centroids with the weights fixed to
+//                             zero, i.e. no volume constraints
+//                             (CentroidSolver with a finite alpha)
 //   sites          d n values, q
-//   targets        d n values, cbar (H, Halpha)
+//   targets        d n values, cbar (H, Halpha, Galpha)
 //   volumes        n values, scaled to sum to the domain volume (F, H, Halpha;
-//                  uniform by default)
-//   alpha a        Halpha stiffness; a < 0 is -a times the practical bound
+//                  Galpha: scales of the penalty only; uniform by default)
+//   alpha a        Halpha, Galpha stiffness; a < 0 is -a times the practical bound
 //                  (eq:regularized-practical) at the centroids of F at q
 //   generators     d n values, warm start: the generators p of a previous diagram
 //   shiftedWeights n values, warm start: its shifted weights lambda
@@ -41,11 +44,12 @@
 //   u = p - q,   w = lambda - |u|^2 - 2 u^T (q - cbar),
 // which reproduce the previous diagram exactly. Without one, or when the warm
 // solve does not converge, H starts from MakeJointStart(s = 0.5) and Halpha
-// from MakeJointStart(s = 0).
+// from MakeJointStart(s = 0). Galpha uses only the shifts u = p - q of the warm
+// start and starts from zero shifts otherwise.
 //
 // out.txt records: "status" (word), "warm" (1 if the result is warm-started),
 // "iterations", "seconds", "alpha", "volumeError" (max relative), "centroidError"
-// (max |c_i - cbar_i| / cell size, H and Halpha), "generators", "shiftedWeights",
+// (max |c_i - cbar_i| / cell size, H, Halpha and Galpha), "generators", "shiftedWeights",
 // "volumes" and "centroids" (realized), "edges" (pairs i j of the interior
 // facets), and with "polygons 1" one "poly i x y x y ..." line per polygon of
 // cell i (2D: boundary loops; 3D: boundary faces).
@@ -153,11 +157,12 @@ main(int argc, char** argv)
         std::cerr << "cannot read dim, n and " << dn << " sites from " << argv[1] << std::endl;
         return 2;
     }
-    if (method != "voronoi" and method != "diagram" and method != "F" and method != "centroidal" and method != "H" and method != "Halpha") {
+    if (method != "voronoi" and method != "diagram" and method != "F" and method != "centroidal" and method != "H" and method != "Halpha" and method != "Galpha") {
         std::cerr << "unknown method " << method << std::endl;
         return 2;
     }
-    const bool centroids = method == "H" or method == "Halpha";
+    const bool soft = method == "Halpha" or method == "Galpha";
+    const bool centroids = method == "H" or soft;
     const std::vector<double> targets = centroids ? records["targets"] : q;
     if (targets.size() != dn) {
         std::cerr << "cannot read " << dn << " targets from " << argv[1] << std::endl;
@@ -214,7 +219,7 @@ main(int argc, char** argv)
     }
 
     double alpha = scalar("alpha", 0.0);
-    if (method == "Halpha" and alpha < 0.0) {
+    if (soft and alpha < 0.0) {
         double bound = 0.0;
         if (not PP::PracticalAlpha(domain, q, targets, volumes, bound, err)) {
             std::cerr << err << std::endl;
@@ -222,8 +227,8 @@ main(int argc, char** argv)
         }
         alpha *= -bound;
     }
-    if (method == "Halpha" and not (alpha > 0.0 and std::isfinite(alpha))) {
-        std::cerr << "Halpha needs a positive alpha, got " << alpha << std::endl;
+    if (soft and not (alpha > 0.0 and std::isfinite(alpha))) {
+        std::cerr << method << " needs a positive alpha, got " << alpha << std::endl;
         return 2;
     }
 
@@ -310,6 +315,19 @@ main(int argc, char** argv)
             moved = res._diagram.GetCells()._centroids;
         }
         shifts.assign(dn, 0.0);
+    } else if (method == "Galpha") {
+        weights.assign(size_t(n), 0.0);
+        if (haveWarm) {
+            shifts = warmShifts;
+            res = PP::CentroidSolver(params).Solve(domain, q, targets, weights, volumes, shifts, alpha);
+            iterations = res._iterations;
+            warm = res.HasConverged();
+        }
+        if (not warm) {
+            shifts.assign(dn, 0.0);
+            res = PP::CentroidSolver(params).Solve(domain, q, targets, weights, volumes, shifts, alpha);
+            iterations += res._iterations;
+        }
     } else {
         auto solve = [&](std::vector<double>& u, std::vector<double>& w) {
             return method == "H" ? PP::JointSolver(params).Solve(domain, q, targets, volumes, u, w)
