@@ -29,7 +29,7 @@ DTS = [0.005, 0.01, 0.02, 0.03]
 
 
 def load(flow):
-    rows = [{k: (v if k == "flow" else float(v)) for k, v in r.items()}
+    rows = [{k: (v if k in ("flow", "method", "epsC") else float(v)) for k, v in r.items()}
             for r in csv.DictReader(open(os.path.join(RUNS % flow, "summary.csv")))]
     return [r for r in rows if r["completed"] == 1]
 
