@@ -118,10 +118,12 @@ We sample it with $n \!=\! 5000$ particles of equal volume in three initial layo
 Every Newton solve stops when the volume and centroid residuals are below $\tau \!=\! 10^{-4}$.
 At each step $k$, we measure the centroid gaps of the diagram used by the step: their volume-weighted root mean square $\smash{\bigl( \sum_i \pvol_i \norm{\centroid^k_i - \qq^k_i}^2 / \sum_i \pvol_i \bigr)^{1/2}}$ and their largest value $\smash{\max_i \norm{\centroid^k_i - \qq^k_i}}$, both in units of $h$, and report their mean and maximum over the steps, respectively.
 Since the flow is steady, we also measure the accuracy of each run by the root-mean-square error of the particle velocities against the field at $t \!=\! 1$, relative to its norm, and by the fraction of the initial kinetic energy that remains.
-We set $\varepsilon \!=\! C\,h/U_0$ with $C \!\in\! \{\tfrac18, \tfrac14, \tfrac12, 1\}$ and run $\tstep \!\in\! \{0.005, 0.01, 0.02, 0.03\}$ and $\alpha \!\in\! \{0, 1, 2, 4, 8, 16, 32\}$, skipping the combinations that violate \eqref{eq:softened-time-step}.
+We set $\varepsilon \!=\! C\,h/U_0$ with $C \!\in\! \{\tfrac18, \tfrac14, \tfrac12, 1\}$ and run $\tstep \!\in\! \{0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1\}$, every step of length $\tstep$, and $\alpha \!\in\! \{0, 1, 2, 4, 8, 16, 32\}$, skipping the combinations that violate \eqref{eq:softened-time-step}.
+\revnote{Updated (2026-12-02): the larger time steps, and the time scale $\varepsilon \!=\! \tstep$, in the sweep; all numbers of this subsection from the Linux runs (runs/gm-diagram-dt-*.log).}
+We also run the time scale $\varepsilon \!=\! \tstep$ recommended for the integrator of \citet{Gallouet2018Lagrangian} by \citet{PlateauHolleville2026Tutorial}.
 
 \begin{table}[t]
-  \caption{Four-vortex flow, uniform layout, with the integrator of \citet{Gallouet2018Lagrangian} (GM, $\alpha \!=\! 0$) and ours: root-mean-square centroid gap (mean over the steps) and largest gap (maximum over the steps) in units of $h$, velocity error and fraction of the initial kinetic energy at $t \!=\! 1$, and Newton iterations per step.}
+  \caption{Four-vortex flow, uniform layout, with the integrator of \citet{Gallouet2018Lagrangian} (GM, $\alpha \!=\! 0$) and ours: root-mean-square centroid gap (mean over the steps) and largest gap (maximum over the steps) in units of $h$, velocity error and fraction of the initial kinetic energy at $t \!=\! 1$, and Newton iterations per step. The first row uses $\varepsilon \!=\! \tstep$ \cite{PlateauHolleville2026Tutorial}, the others $\varepsilon \!=\! C\,h/U_0$.}
   \label{tab:flow-gma}
   \small
   \setlength{\tabcolsep}{3.5pt}
@@ -129,28 +131,42 @@ We set $\varepsilon \!=\! C\,h/U_0$ with $C \!\in\! \{\tfrac18, \tfrac14, \tfrac
     \toprule
     & $\varepsilon$ & $\alpha$ & $\tstep$ & rms gap & largest gap & vel.\ error & energy & iter. \\
     \midrule
+    GM & 0.010 & 0 & 0.01 & 0.0085 & 0.150 & 1.155 & 0.446 & 1.7 \\
+    \midrule
     GM & 0.018 & 0 & 0.01 & 0.0097 & 0.171 & 0.654 & 0.605 & 1.6 \\
     GM & 0.035 & 0 & 0.01 & 0.0108 & 0.226 & 0.347 & 0.839 & 1.4 \\
     GM & 0.071 & 0 & 0.01 & 0.0158 & 0.231 & 0.174 & 0.936 & 1.1 \\
     GM & 0.141 & 0 & 0.01 & 0.0445 & 0.246 & 0.076 & 0.977 & 1.0 \\
     \midrule
-    ours & 0.141 & 2 & 0.01 & 0.0161 & 0.072 & 0.060 & 0.976 & 5.2 \\
-    ours & 0.141 & 4 & 0.01 & 0.0096 & 0.048 & 0.060 & 0.973 & 5.6 \\
-    ours & 0.141 & 8 & 0.01 & 0.0052 & 0.035 & 0.062 & 0.975 & 5.9 \\
-    ours & 0.141 & 4 & 0.1 & 0.0101 & 0.048 & 0.056 & 0.977 & 5.3 \\
+    ours & 0.141 & 2 & 0.01 & 0.0161 & 0.072 & 0.060 & 0.976 & 2.0 \\
+    ours & 0.141 & 4 & 0.01 & 0.0097 & 0.048 & 0.060 & 0.973 & 2.0 \\
+    ours & 0.141 & 8 & 0.01 & 0.0054 & 0.035 & 0.064 & 0.975 & 2.1 \\
+    ours & 0.141 & 4 & 0.1 & 0.0101 & 0.048 & 0.056 & 0.977 & 3.0 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
+\revnote{New figure (2026-12-02).}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/flow-gma-frames-uniform}
+  \caption{Centroid gaps of one frame of the four-vortex flow, uniform layout, $\tstep \!=\! 0.01$: the integrator of \citet{Gallouet2018Lagrangian} (GM) with $\varepsilon \!=\! \tstep$ and $\varepsilon \!=\! h/U_0$, and ours with $\varepsilon \!=\! h/U_0$ and $\alpha \!=\! 2$, $4$, $8$. Among the frames saved every $0.1$ of time, the first column fixes the frame with its largest gap (step $100$, $t \!=\! 1$) and a window of $6h \!\times\! 6h$ about the particle of that gap; every panel shows this frame and window. The cells are coloured by their gap $\norm{\centroid_i - \qq_i}/h$ on a logarithmic scale, the sites $\qq_i$ are drawn as squares and the centroids as dots at $\qq_i + M (\centroid_i - \qq_i)$, magnified by $M \!=\! 5$. Above each panel, the root-mean-square and largest gap of its frame.}
+  \label{fig:flow-gma-frames}
+\end{figure*}
+
 \paragraph{Results}
-For both integrators, the time scale $\varepsilon$ determines the accuracy, while the time step barely changes it: with the integrator of \citet{Gallouet2018Lagrangian}, the velocity error and the kinetic energy at $t \!=\! 1$ agree to within $0.01$ for all four time steps.
+For both integrators, the time scale $\varepsilon$ determines the accuracy, while the time step barely changes it: with the integrator of \citet{Gallouet2018Lagrangian}, the velocity error and the kinetic energy at $t \!=\! 1$ agree to within $0.015$ for all the stable time steps, except with $\varepsilon \!=\! h/(8 U_0)$ close to its stability bound, where $\tstep \!=\! 0.03$ keeps up to $0.03$ more of the energy than $\tstep \!=\! 0.01$.
 Decreasing $\varepsilon$ from $h/U_0$ to $h/(8 U_0)$ reduces the root-mean-square gap by $4.6$ times, but raises the velocity error from $0.08$ to $0.65$ and dissipates $40\%$ of the kinetic energy, in line with the term $h^2/\varepsilon^2$ of the error bound of \citet{Gallouet2018Lagrangian} (Table~\ref{tab:flow-gma}).
-At a fixed $\varepsilon$, our integrator reduces the gaps instead without degrading the flow: with $\varepsilon \!=\! h/U_0$ and $\alpha \!=\! 4$, its root-mean-square gap equals the one of \citet{Gallouet2018Lagrangian} with an eight times smaller $\varepsilon$, \ie a sixty-four times stiffer potential, while its largest gap is $3.5$ times smaller, its velocity error $11$ times smaller and its kinetic energy $98\%$ of the initial one, against $60\%$.
-With $\alpha \!=\! 8$, its gaps are below the ones of every run of \citet{Gallouet2018Lagrangian}.
+At a fixed $\varepsilon$, our integrator reduces the gaps instead without degrading the flow: with $\varepsilon \!=\! h/U_0$ and $\alpha \!=\! 4$, its root-mean-square gap equals the one of \citet{Gallouet2018Lagrangian} with an eight times smaller $\varepsilon$, \ie a sixty-four times stiffer potential, while its largest gap is $3.6$ times smaller, its velocity error $11$ times smaller and its kinetic energy $97\%$ of the initial one, against $60\%$.
+\revnote{New sentences (2026-12-02): the comparison with $\varepsilon \!=\! \tstep$.}
+The time scale $\varepsilon \!=\! \tstep$ of \citet{PlateauHolleville2026Tutorial} is stiffer still with $\tstep \!=\! 0.01$, $\varepsilon \!\approx\! h/(14 U_0)$: its root-mean-square gap, $0.0085h$, is below the one of ours with $\varepsilon \!=\! h/U_0$ and $\alpha \!=\! 4$, but its largest gap is $3.1$ times larger, its velocity error, $1.15$, is $19$ times larger, and it keeps $45\%$ of the kinetic energy (Table~\ref{tab:flow-gma}; $45$ to $54\%$ on the three layouts).
+Since $\varepsilon$ follows the time step, the accuracy of this choice does depend on $\tstep$: its velocity error decreases from $1.28$ with $\tstep \!=\! 0.005$ to $0.095$ with $\tstep \!=\! 0.1$, where $\varepsilon \!\approx\! 0.7\,h/U_0$, while its root-mean-square gap grows from $0.0055h$ to $0.028h$.
+With $\alpha \!=\! 8$, the largest gap of ours is below the one of every run of \citet{Gallouet2018Lagrangian}, and its root-mean-square gap below every one but $\varepsilon \!=\! \tstep \!=\! 0.005$ on the band layout ($0.0053h$ against $0.0054h$).
+Figure~\ref{fig:flow-gma-frames} shows these gaps on the cells of one frame.
 Since the results do not depend on the time step, the stability bound \eqref{eq:softened-time-step} lets this softer potential use a larger time step: the stiff potential requires $\tstep \!<\! 0.035$, whereas ours with $\alpha \!=\! 4$ allows $\tstep \!<\! 0.13$, and with $\tstep \!=\! 0.1$ it gives the same gaps and accuracy as with $\tstep \!=\! 0.01$ on all three layouts.
-At equal gaps, our run with $\tstep \!=\! 0.1$ costs about twice the solve time of the stiff one with its largest stable time step $\tstep \!=\! 0.03$ ($3.0$\,s against $1.5$\,s on the uniform layout), since each of its steps takes $4.5$ to $6.2$ Newton iterations, including the solve of $\dualenergy$ it starts from, against $1.0$ to $2.2$, each with $d \!+\! 1$ unknowns per particle instead of one.
+At equal gaps, our run with $\tstep \!=\! 0.1$ costs about the solve time of the stiff one with its largest stable time step $\tstep \!=\! 0.03$ ($2.2$\,s against $3.6$\,s on the uniform layout, $2.8$\,s against $2.9$\,s and $2.7$\,s against $2.4$\,s on the band and radial ones): it takes three times fewer steps, while each of them takes $3.0$ to $4.1$ Newton iterations, starting from the diagram of the previous step, against $1.8$ to $1.9$, each with $d \!+\! 1$ unknowns per particle instead of one.
 Unlike the time step, $\alpha$ is limited by the convergence of the maximization of $\jointdual_\alpha$, which stalls for some combinations of $\varepsilon$ and $\alpha$, largely independently of the time step, at $t \!=\! 0.6$ to $0.99$: with $\varepsilon \!=\! h/U_0$, every run with $\alpha \!\leq\! 8$ completes, whereas with $\varepsilon \!=\! h/(4U_0)$ some layouts fail from $\alpha \!=\! 4$.
-\incnote{Limits: one flow (three layouts), $n \!=\! 5000$, $t \!=\! 1$; the failures depend on the layout and on $\varepsilon$ non-monotonically ($C \!=\! \tfrac12$: radial from $\alpha \!=\! 4$, uniform none); timings with five concurrent single-threaded runs. The rms gap of GM at $C \!=\! \tfrac18$ is $0.0097h$, of ours at $C \!=\! 1$, $\alpha \!=\! 4$, $0.0096h$ (uniform), $0.0098h$ (band at $\tstep \!=\! 0.03$) and $0.0098h$ (radial at $\tstep \!=\! 0.03$). Scripts: experiments/pp2d/run\_pp\_diagram.py --method gm (runs/gm-diagram-tol0.0001-*, runs/gm-largedt-*).}
+\incnote{Limits: one flow (three layouts), $n \!=\! 5000$, $t \!=\! 1$; the failures depend on the layout and on $\varepsilon$ non-monotonically ($C \!=\! \tfrac18$: band and radial at $\alpha \!=\! 32$, $\tstep \!=\! 0.005$; $C \!=\! \tfrac14$: band from $\alpha \!=\! 4$, uniform and radial from $\alpha \!=\! 16$, radial also at $\alpha \!=\! 1$, $\tstep \!=\! 0.05$; $C \!=\! \tfrac12$: radial from $\alpha \!=\! 4$ and at $\alpha \!=\! 1$, $\tstep \!=\! 0.1$, band at $\alpha \!=\! 32$, uniform none; $C \!=\! 1$: radial at $\alpha \!=\! 32$, $\tstep \!\leq\! 0.01$); with $\varepsilon \!=\! \tstep$, $\alpha \!\geq\! 1$ at $\tstep \!=\! 0.005$ gains kinetic energy (up to $18$ times at $\alpha \!=\! 2$). Failure counts: 6, 17 and 27 of the 141 runs of each layout are marked failed, but 10 of them (uniform $C \!=\! 1$, $\alpha \!=\! 32$ at $\tstep \!=\! 0.01$, $0.02$; band $\varepsilon \!=\! \tstep$, $\alpha \!=\! 2$ and $C \!=\! \tfrac14$, $\alpha \!=\! 1$ at $\tstep \!=\! 0.05$; radial $C \!=\! \tfrac12$, $\alpha \!=\! 4$ at $\tstep \!=\! 0.01$, $0.02$, $C \!=\! \tfrac12$, $\alpha \!=\! 2$ at $0.075$, $C \!=\! 1$, $\alpha \!=\! 16$ at $0.05$ and $\alpha \!=\! 32$ at $0.02$, $0.03$) completed every step and only failed the extra solve that measures the energy of the last frame; the failure times in the logs are one frame early (runs/failures.txt). Timings on Linux (CHOLMOD 3.0.14, supernodal, MKL BLAS) with seven concurrent single-threaded runs on 15 cores; they vary by up to about $50\%$ between neighbouring runs (GM, $C \!=\! \tfrac18$: $71$ to $109$\,ms per step). The rms gap of GM at $C \!=\! \tfrac18$ is $0.0097h$, of ours at $C \!=\! 1$, $\alpha \!=\! 4$, $0.0097h$ (uniform), $0.0098h$ (band at $\tstep \!=\! 0.03$) and $0.0098h$ (radial at $\tstep \!=\! 0.03$). Scripts: experiments/pp2d/run\_pp\_diagram.py --method gm (runs/gm-diagram-dt-*.log; runs and videos in sweeps-linux.tgz), plot\_gap\_frames.py (Figure~\ref{fig:flow-gma-frames}).}
 
 \incnote{Results to report in \S\ref{sec:results} (four-vortex flow, $n \!=\! 5000$, $\tstep \!=\! 0.01$, $\varepsilon \!=\! 3\tstep$, runs/gm-alpha-4vort-eps*): at the same bound, $\alpha \!=\! 2$ against \citet{Gallouet2018Lagrangian} at $\smash{\varepsilon/\sqrt{3}}$ gives a largest centroid residual of $3.1 \!\times\! 10^{-8}$ against $9.8 \!\times\! 10^{-8}$ and keeps $0.80$ of the kinetic energy at $t \!=\! 1$ against $0.61$; $\alpha \!=\! 4$ against $\smash{\varepsilon/\sqrt{5}}$: $1.5 \!\times\! 10^{-8}$ against $8.5 \!\times\! 10^{-8}$, and $0.80$ against $0.50$. At the same $\varepsilon$, every $\alpha \!\geq\! 2$ stays below the residual of $\alpha \!=\! 0$ at every step, with the same kinetic energy and energy drift (about $2.4 \!\times\! 10^{-4}$ up to $\alpha \!=\! 4$; with the energy measured at synchronized velocities since 2026-11-28: $1.4$, $2.2$ and $2.7 \!\times\! 10^{-4}$ for $\alpha \!=\! 0$, $2$, $4$, residuals unchanged); $\alpha \!\geq\! 8$ stops between $t \!=\! 0.92$ and $0.97$ on a Newton failure. Each step costs about $4.4$ times one of $\alpha \!=\! 0$. To add: the one-vortex flow, a second $\varepsilon$, Power Particles. Update 2026-11-30: the sweep over $\tstep$, $\varepsilon$ and $\alpha$ is now reported in \S\ref{sec:results-flows}; these numbers use the residual of the softened diagram, while \S\ref{sec:results-flows} uses the one of the volume-constrained diagram at the particles, for which the gain of $\alpha$ is smaller.}
 
@@ -201,32 +217,45 @@ Here the gaps are those of the diagram computed in the first stage, and we repor
     \toprule
     layout & & $\alpha$ & $c$ & rms gap & largest gap & iterations & ms \\
     \midrule
-    uniform & PP & 0 & 0 & 0.0048 & 0.117 & 1.2 & 30 \\
-            & ours & 16 & 1.13 & 0.0007 & 0.016 & 5.9 & 273 \\
-            & ours & 32 & 2.26 & 0.0005 & 0.008 & 6.2 & 293 \\
+    uniform & PP & 0 & 0 & 0.0048 & 0.117 & 1.2 & 52 \\
+            & ours & 16 & 1.13 & 0.0007 & 0.016 & 2.0 & 218 \\
+            & ours & 32 & 2.26 & 0.0005 & 0.008 & 2.1 & 255 \\
     \midrule
-    bands   & PP & 0 & 0 & 0.0051 & 0.089 & 1.2 & 31 \\
-            & ours & 16 & 1.13 & 0.0007 & 0.019 & 5.5 & 233 \\
-            & ours & 32 & 2.26 & 0.0006 & 0.008 & 6.3 & 274 \\
+    bands   & PP & 0 & 0 & 0.0051 & 0.089 & 1.2 & 53 \\
+            & ours & 16 & 1.13 & 0.0007 & 0.019 & 2.1 & 211 \\
+            & ours & 32 & 2.26 & 0.0006 & 0.008 & 2.2 & 211 \\
     \midrule
-    radial  & PP & 0 & 0 & 0.0041 & 0.070 & 1.2 & 31 \\
-            & ours & 16 & 1.13 & 0.0007 & 0.012 & 6.0 & 243 \\
-            & ours & 32 & 2.26 & 0.0005 & 0.006 & 6.4 & 258 \\
+    radial  & PP & 0 & 0 & 0.0041 & 0.070 & 1.2 & 52 \\
+            & ours & 16 & 1.13 & 0.0007 & 0.012 & 2.5 & 269 \\
+            & ours & 32 & 2.26 & 0.0005 & 0.006 & 2.6 & 260 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
+\revnote{New figure (2026-12-02).}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/flow-ppa-frames-uniform}
+  \caption{Centroid gaps of one frame of Power Particles on the four-vortex flow, uniform layout, $\tstep \!=\! 0.01$, with the diagram of $\dualenergy$ (PP) and of $\jointdual_\alpha$ with $\alpha \!=\! 2$, $8$, $32$. Among the frames saved every $0.1$ of time, the first column fixes the frame with its largest gap (step $90$, $t \!=\! 0.9$) and a window of $6h \!\times\! 6h$ about the particle of that gap; every panel shows this frame and window. The cells are coloured by their gap $\norm{\centroid_i - \qq_i}/h$ on a logarithmic scale, the sites $\qq_i$ are drawn as squares and the centroids as dots at $\qq_i + M (\centroid_i - \qq_i)$, magnified by $M \!=\! 20$. Above each panel, the root-mean-square and largest gap of its frame.}
+  \label{fig:flow-ppa-frames}
+\end{figure*}
+
 \paragraph{Results}
 At every time step and for all three layouts, the gaps decrease monotonically as $\alpha$ grows (Figure~\ref{fig:flow-ppa}a,b and Table~\ref{tab:flow-ppa}).
-With $\tstep \!=\! 0.01$ and $\alpha \!=\! 32$, the root-mean-square gap is $8$ to $10$ times smaller than with the diagram of $\dualenergy$, and the largest gap over the run $11$ to $15$ times smaller.
+\revnote{Numbers of this subsection updated with the Linux runs (2026-12-02).}
+With $\tstep \!=\! 0.01$ and $\alpha \!=\! 32$, the root-mean-square gap is $8$ to $9$ times smaller than with the diagram of $\dualenergy$, and the largest gap over the run $11$ to $15$ times smaller.
+Figure~\ref{fig:flow-ppa-frames} shows these gaps on the cells of one frame: with $\alpha \!=\! 32$, the centroids of most cells nearly coincide with their sites even at a twentyfold magnification.
+\revnote{New sentences (2026-12-02): Power Particles against the integrators of \S\ref{sec:flow-penalty}.}
+These gaps are much smaller than those of the integrators of \S\ref{sec:flow-penalty} with $\varepsilon \!=\! h/U_0$ at the same time step: the root-mean-square gap of Power Particles is $9$ to $11$ times smaller than the one of \citet{Gallouet2018Lagrangian} on the three layouts ($0.0048h$ against $0.0445h$ on the uniform layout), and with $\alpha \!=\! 8$ about $5$ times smaller than the one of ours ($5.0$ to $5.3$ times; $0.0010h$ against $0.0054h$), while the largest gaps differ less ($2.1$ and $1.6$ times on the uniform layout).
+Each step of Power Particles moves the sites to the centroids, whereas the integrators of \S\ref{sec:flow-penalty} only pull them towards the centroids, with the stiffness $(1 \!+\! \alpha)/\varepsilon^2$.
 The decrease levels off once $c$ in \eqref{eq:flow-pp-alpha} exceeds about $2$ (Figure~\ref{fig:flow-ppa}c): with $\tstep \!=\! 0.03$, for instance, the root-mean-square gap is $0.0017h$, $0.0015h$ and $0.0014h$ for $c \!=\! 1.7$, $3.4$ and $6.8$.
 With $c \!=\! 1$ the gaps are within about $1.5$ times this plateau, which grows with the time step.
 Conversely, the softened diagram reaches a given gap with a larger time step: with $\tstep \!=\! 0.03$ and $\alpha \!=\! 8$, the root-mean-square and largest gaps average $0.0017h$ and $0.012h$, against $0.0035h$ and $0.032h$ for the diagram of $\dualenergy$ with a six times smaller time step.
 The volume errors stay at the tolerance with both diagrams, the kinetic energy at $t \!=\! 1$ agrees with the one of the original diagram to within $7 \!\times\! 10^{-4}$ of its initial value, and the velocity error against the steady field, about $0.02$ with the original diagram, changes by $-0.003$ to $+0.010$, the largest increases occurring for the smallest time step and the largest $\alpha$.
 
-Each solve of $\jointdual_\alpha$ starts from a solve of $\dualenergy$ and takes $3.8$ to $7.4$ Newton iterations per step in total, increasing slowly with $\alpha$ and $\tstep$, against $1.0$ to $1.6$ for $\dualenergy$ alone, and each of its iterations solves for $d \!+\! 1$ unknowns per particle instead of one.
-Its solve therefore costs $6$ to $12$ times more per step on the uniform layout ($192$ to $369$\,ms against $28$ to $39$\,ms), while the projection and the advection add about $7$\,ms per step to both.
-Over a run, the comparison above at equal gaps costs about $10$\,s with the softened diagram ($33$ steps) against $7$\,s with the original one ($200$ steps).
+Each solve of $\jointdual_\alpha$ starts from the diagram of the previous step and takes $2.0$ to $3.3$ Newton iterations per step, increasing slowly with $\alpha$ and $\tstep$, against $1.0$ to $1.6$ for $\dualenergy$, and each of its iterations solves for $d \!+\! 1$ unknowns per particle instead of one.
+Its solve therefore costs $3$ to $5$ times more per step on the uniform layout ($198$ to $303$\,ms against $52$ to $98$\,ms), while the projection and the advection add $11$ to $25$\,ms per step to both.
+Over a run, the comparison above at equal gaps costs about $9$\,s with the softened diagram ($33$ steps) against $25$\,s with the original one ($200$ steps).
 
 The value of $\alpha$ is bounded by the convergence of the maximization of $\jointdual_\alpha$.
 With $\tstep \!=\! 0.01$, all three layouts complete the run up to $\alpha \!=\! 64$ ($c \!\approx\! 4.5$), whereas from $\alpha \!=\! 128$ ($c \!\approx\! 9$) the Newton solve stalls, at $t \!=\! 0.6$ to $0.9$ for $\alpha \!=\! 128$ and within the first $0.2$ for larger values.
@@ -234,7 +263,25 @@ In these failures the centroid gaps remain small, but the shifts grow from step 
 As $\alpha$ grows, the softened problem approaches the joint problem with the prescribed centroids at the sites, whose generators respond strongly to small changes of the sites.
 The estimate \eqref{eq:regularized-practical} with the gaps $\tstep\,\norm{\vel_i}$ of \eqref{eq:flow-pp-softened-step} gives $\alpha \!\approx\! 5$ to $6$ for $\tstep \!=\! 0.01$, more than $20$ times below the observed failure, because it neglects the decrease of the gaps of the softened diagram as $\alpha$ grows.
 The choice $c \!=\! 1$ in \eqref{eq:flow-pp-alpha} thus captures most of the reduction of the gaps, with a margin of about $9$ before the observed failure.
-\incnote{Limits: one flow (three layouts), $n \!=\! 5000$, $t \!=\! 1$; the failure threshold was measured at $\tstep \!=\! 0.01$ only ($c \!\leq\! 6.8$ completes at $\tstep \!=\! 0.03$); the splash was not run. The gaps are those of the diagram used by each method. Timings with four single-threaded runs on eight cores. Scripts: experiments/pp2d/run\_pp\_diagram.py (runs/pp-diagram-tol0.0001-*), plot\_ppa\_figure.py.}
+\incnote{Limits: one flow (three layouts), $n \!=\! 5000$, $t \!=\! 1$; the failure threshold was measured at $\tstep \!=\! 0.01$ only ($c \!\leq\! 6.8$ completes at $\tstep \!=\! 0.03$); the splash was not run. The gaps are those of the diagram used by each method. Timings on Linux (CHOLMOD 3.0.14, supernodal, MKL BLAS) with seven concurrent single-threaded runs on 15 cores; alone, a step of $\tstep \!=\! 0.01$ solves in $47$\,ms with $\dualenergy$ and $136$\,ms with $\alpha \!=\! 8$ ($2.9$ times; $29$ and $65$\,ms on the Mac). The solve of $\dualenergy$ takes $98$\,ms per step at $\tstep \!=\! 0.005$ against $52$ to $59$\,ms at the larger time steps, with fewer iterations, presumably from the concurrent load; with $64$\,ms per step, the run of $200$ steps above would take $13$\,s instead of $25$\,s. The shifts growing before the failures were observed in the earlier runs and not rechecked. Scripts: experiments/pp2d/run\_pp\_diagram.py (runs/pp-diagram-dt-*.log and pp-diagram-scan-*.log; runs and videos in sweeps-linux.tgz), plot\_ppa\_figure.py, plot\_gap\_frames.py (Figure~\ref{fig:flow-ppa-frames}).}
+
+\paragraph{Long runs}
+\revnote{New paragraph and figure (2026-12-02).}
+Up to $t \!=\! 1$, the vortex cores turn by a tenth of a revolution, since their period is $1/U \!=\! 10$.
+We therefore also ran Power Particles with the diagram of $\dualenergy$ and of $\jointdual_\alpha$, $\alpha \!\in\! \{1, 2, 4, 8\}$, up to $t \!=\! 20$ with $\tstep \!=\! 0.01$, about two revolutions of the cores.
+On the uniform layout, the root-mean-square gap averages $0.0068h$ over the steps with the diagram of $\dualenergy$, and $0.0051h$, $0.0043h$, $0.0036h$ and $0.0032h$ for $\alpha \!=\! 1$, $2$, $4$ and $8$, while the largest gap averages $0.052h$, and $0.035h$, $0.028h$, $0.023h$ and $0.019h$ (Figure~\ref{fig:flow-ppa-long-alpha}).
+With $\alpha \!=\! 8$, the band and radial layouts give root-mean-square gaps of $0.0035h$ and $0.0029h$, against $0.0072h$ and $0.0057h$, and largest gaps of $0.022h$ and $0.015h$, against $0.056h$ and $0.041h$.
+The reduction at $\alpha \!=\! 8$, about two times for the root-mean-square gap and $2.6$ to $2.8$ times for the largest one on the three layouts, is smaller than up to $t \!=\! 1$ ($4.7$ times for the root-mean-square gap on the uniform layout), because the gaps of the softened diagram grow more over the run: its mean root-mean-square gap is $3.1$ times the one up to $t \!=\! 1$, against $1.4$ times with the diagram of $\dualenergy$.
+The softened diagram also keeps $1.7$ to $2.7\%$ less of the initial kinetic energy at $t \!=\! 20$ ($0.912$ against $0.936$ on the uniform layout).
+Its range of $\alpha$ is narrower on these runs: with $\alpha \!=\! 16$ and $32$, which complete the runs up to $t \!=\! 1$, the Newton solve stalls at $t \!=\! 2.1$, so that at $\tstep \!=\! 0.01$ the value $\alpha \!=\! 8$ ($c \!\approx\! 0.57$ in \eqref{eq:flow-pp-alpha}) is the largest we found to complete two revolutions.
+\incnote{Long runs (2026-12-02): runPP2D --frames 2000 --csv-every 10 (uniform, $\alpha \!=\! 0$ to $32$: runs/pp-video-uniform, runs/ppa-video-uniform-a*) and --csv-every 5 (all layouts, $\alpha \!=\! 0$, $8$: runs/video5-*), same settings as the sweep; $\alpha \!=\! 16$ and $32$ stop at $t \!=\! 2.10$ and $2.05$ (damping failed), so their gaps are not compared. Only $\alpha \!\in\! \{16, 32\}$ was tried above $8$; the threshold between $8$ and $16$ was not refined. Videos (PP$_0$ against PP$_8$, the three layouts) in /pixar/ws/users/fernando/sweeps-videos. Figure: experiments/pp2d/plot\_alpha\_frames.py.}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/flow-ppa-long-alpha}
+  \caption{Centroid gaps at $t \!=\! 20$ of Power Particles on the four-vortex flow, uniform layout, $\tstep \!=\! 0.01$, with the diagram of $\dualenergy$ (PP$_0$) and of $\jointdual_\alpha$ with $\alpha \!=\! 1$, $2$, $4$, $8$ (PP$_\alpha$). The cells are coloured by their gap $\norm{\centroid_i - \qq_i}/h$ on the same linear scale, up to $0.02h$ (darkest), with their edges on top. Under each panel, the root-mean-square and largest gap of this frame.}
+  \label{fig:flow-ppa-long-alpha}
+\end{figure*}
 
 \subsection{Discussion}
 \label{sec:flow-discussion}
