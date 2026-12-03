@@ -63,6 +63,14 @@ public:
     {
         return _options._stiffness * (quantization + (1.0 + _options._alpha) * centroidResidual);
     }
+    bool GetDiagramPotential(double secondMoments, double shifts2, double& potential) const override
+    {
+        if (not (_options._alpha > 0.0)) {
+            return false;
+        }
+        potential = _options._stiffness * (secondMoments - (1.0 + 1.0 / _options._alpha) * shifts2);
+        return true;
+    }
 
 private:
     // The G_alpha solve at the positions of cur, warm-started from its

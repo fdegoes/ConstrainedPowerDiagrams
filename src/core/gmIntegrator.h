@@ -39,7 +39,17 @@ public:
     bool Measure(const ParticleState& state, FlowMeasures& measures, std::string& err) const override;
     double GetPotential(double quantization, double centroidResidual) const override
     {
-        return _options._stiffness * (quantization + centroidResidual);
+        // GMa: kappa (Q + (1 + alpha) R), the potential of G_alpha at its maximizer.
+        const double gain = _options._gaDiagram ? 1.0 + _options._alpha : 1.0;
+        return _options._stiffness * (quantization + gain * centroidResidual);
+    }
+    bool GetDiagramPotential(double secondMoments, double shifts2, double& potential) const override
+    {
+        if (not _options._gaDiagram or not (_options._alpha > 0.0)) {
+            return false;
+        }
+        potential = _options._stiffness * (secondMoments - (1.0 + 1.0 / _options._alpha) * shifts2);
+        return true;
     }
 
 private:

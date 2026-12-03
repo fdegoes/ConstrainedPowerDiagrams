@@ -171,6 +171,7 @@ Integrator::_Measure(const ShiftedDiagram& diagram, const ParticleState& state) 
     const std::vector<double>& o = _domain.GetCentroid();
     const PowerCells& cells = diagram.GetCells();
     FlowMeasures m;
+    double secondMoments = 0.0, shifts2 = 0.0;  // GetDiagramPotential()
     m._momentum.assign(size_t(dim), 0.0);
     m._angularMomentum.assign(dim == 2 ? 1 : 3, 0.0);
     for (size_t i = 0; i < n; ++i) {
@@ -182,6 +183,8 @@ Integrator::_Measure(const ShiftedDiagram& diagram, const ParticleState& state) 
         // _secondMoments is about the generator: ∫|x - p|^2 = ∫|x - c|^2 + V |c - p|^2.
         m._quantization += cells._secondMoments[i] - V * ComputeDistance2(c, p, dim);
         m._centroidResidual += _volumes[i] * ComputeDistance2(c, q, dim);
+        secondMoments += cells._secondMoments[i];
+        shifts2 += _volumes[i] * ComputeDistance2(p, q, dim);
         double v2 = 0.0;
         for (int k = 0; k < dim; ++k) {
             v2 += v[k] * v[k];
@@ -204,7 +207,10 @@ Integrator::_Measure(const ShiftedDiagram& diagram, const ParticleState& state) 
     for (size_t k = 0; k < diagram.GetNumSurfaces(); ++k) {
         m._freeSurface += diagram.GetSurface(k)._area;
     }
-    m._potential = GetPotential(m._quantization, m._centroidResidual);
+    double potential = 0.0;
+    m._potential = GetDiagramPotential(secondMoments, shifts2, potential)
+                       ? potential
+                       : GetPotential(m._quantization, m._centroidResidual);
     m._total = m._kinetic + m._potential + m._gravity;
     return m;
 }

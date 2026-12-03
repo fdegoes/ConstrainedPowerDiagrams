@@ -216,6 +216,20 @@ public:
     //   Power Particles: 0 (the pressure is not a potential force)
     virtual double GetPotential(double quantization, double centroidResidual) const = 0;
 
+    // The potential U of a diagram from its definition, for the integrators whose diagram is the
+    // maximizer of G_alpha at the positions q (GMa, softened; latex/flow.tex, eq:flow-sup-convolution):
+    //   U = kappa (sum_i int_{C_i} |x - p_i|^2 - (1 + 1/alpha) sum_i Vbar_i |p_i - q_i|^2),
+    // from S = sum_i int_{C_i} |x - p_i|^2 (second moments about the generators p) and
+    // D = sum_i Vbar_i |p_i - q_i|^2. It equals GetPotential(Q, R) = kappa (Q + (1 + alpha) R) only at the
+    // exact maximizer. False for the other integrators, which use GetPotential().
+    virtual bool GetDiagramPotential(double secondMoments, double shifts2, double& potential) const
+    {
+        (void)secondMoments;
+        (void)shifts2;
+        (void)potential;
+        return false;
+    }
+
     // Energy and momentum of state, on its power diagram: built from the
     // state for Power Particles, and solved
     // at its positions for the softened and GM integrators (one dual solve),
