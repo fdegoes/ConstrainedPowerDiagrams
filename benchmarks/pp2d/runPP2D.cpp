@@ -380,6 +380,8 @@ _Main(int argc, char** argv)
     bool fResidual = false;
     std::string checkFrame;  // --check-derivatives FRAME: diagnosis of the G_alpha problem of that frame
     bool checkNoFreeSurface = false;
+    bool checkDirections = false;  // --check-directions (with --check-derivatives): directional checks at the worst weights
+    double checkStep = 1e-6;  // --fd-step (with --check-derivatives): central-difference step
     std::string checkAir;    // --air FILE (with --check-derivatives): fixed air sites (x,y rows), no disc model
     double shiftTolerance = 0.0;  // > 0: --shifttol, applied after --volumetol
     PP::IntegratorOptions options;
@@ -406,6 +408,10 @@ _Main(int argc, char** argv)
         }
         if (a == "--reflect-walls") {
             options._reflectWalls = true;  // GM and GMa (IntegratorOptions::_reflectWalls)
+            continue;
+        }
+        if (a == "--check-directions") {
+            checkDirections = true;  // with --check-derivatives: directional checks (cheap) instead of the full FD
             continue;
         }
         if (a == "--no-free-surface") {
@@ -441,6 +447,21 @@ _Main(int argc, char** argv)
         }
         if (a == "--log") {
             params._solver._log = &std::cerr;  // Newton iterations of every solve
+            continue;
+        }
+        if (a == "--watch-facet") {
+            // With --log: the length of the facet between sites i and j at every Newton iteration (i,j).
+            if (k + 1 >= argc) {
+                return _Usage();
+            }
+            int i = -1, j = -1;
+            char comma = 0;
+            std::istringstream in(argv[++k]);
+            if (not (in >> i >> comma >> j) or comma != ',') {
+                std::cerr << "invalid value for --watch-facet: " << argv[k] << std::endl;
+                return _Usage();
+            }
+            params._solver._watchFacets.push_back({i, j});
             continue;
         }
         if (k + 1 >= argc) {
@@ -502,6 +523,8 @@ _Main(int argc, char** argv)
             ok = _ParseDouble(v, params._solver._pairRegularizationRadius);  // 0 disables the pair regularization
         } else if (a == "--check-derivatives") {
             checkFrame = v;  // a frame CSV of a GMa run; with --alpha
+        } else if (a == "--fd-step") {
+            ok = _ParseDouble(v, checkStep) and checkStep > 0.0;
         } else if (a == "--air") {
             checkAir = v;  // x,y of air sites: shift 0, weight 0, not unknowns (only the fluid rows are compared)
         } else if (a == "--shifttol") {
@@ -693,11 +716,90 @@ _Main(int argc, char** argv)
             dual.GetGradient(z, d, g);
             PP::JointDual::SparseMatrix N;
             dual.GetNegatedHessian(d, 0.0, N);
+            if (start == 0 and checkDirections) {
+                // Directional checks at the free-surface sites with the largest weight gradient: along v (a unit
+                // weight at one site, and the sum over the sites) the central difference of the value must match
+                // g.v, and that of the gradient must match -N v. An error that stays when the step shrinks is a
+                // derivative error; one that moves with the step is a kink of the piecewise-smooth value.
+                const std::vector<double> zeroShifts(u0.size(), 0.0);
+                auto direction = [&](const std::vector<size_t>& sites) {
+                    std::vector<double> ww(nAll, 0.0);
+                    for (size_t i : sites) {
+                        ww[i] = 1.0;
+                    }
+                    return dual.Pack(zeroShifts, ww);
+                };
+                std::vector<std::pair<double, size_t>> rank;
+                for (size_t i = 0; i < nAll; ++i) {
+                    if (surface[i]) {
+                        rank.push_back({std::fabs(g.dot(direction({i}))), i});
+                    }
+                }
+                std::sort(rank.rbegin(), rank.rend());
+                std::vector<std::vector<size_t>> dirs;
+                std::vector<size_t> top;
+                for (size_t k = 0; k < rank.size() and k < 10; ++k) {
+                    dirs.push_back({rank[k].second});
+                    top.push_back(rank[k].second);
+                }
+                dirs.push_back(top);
+                std::printf("== directional checks: %zu surface sites, the last direction is their sum\n", top.size());
+                for (const auto& sites : dirs) {
+                    const PP::JointDual::Vector v = direction(sites);
+                    const double exact = g.dot(v);
+                    const PP::JointDual::Vector Nv = N * v;
+                    const double scale = std::max(Nv.norm(), 1e-300);
+                    std::string label;
+                    if (sites.size() == 1) {
+                        label = "site " + std::to_string(sites[0]) + " at (" + std::to_string(q[2 * sites[0]]) + ", " +
+                                std::to_string(q[2 * sites[0] + 1]) + ")";
+                    } else {
+                        label = "sum of the " + std::to_string(sites.size()) + " sites";
+                    }
+                    std::printf("%s: g.v %+.6e, |N v| %.3e\n", label.c_str(), exact, Nv.norm());
+                    for (double t : {1e-4, 1e-5, 1e-6, 1e-7, 1e-8}) {
+                        PP::JointDual::Vector zp = z + t * v, zm = z - t * v, gp, gm;
+                        PP::ShiftedDiagram dp, dm;
+                        std::string derr;
+                        if (not dual.Build(zp, dp, derr) or not dual.Build(zm, dm, derr)) {
+                            std::printf("  t %.0e: build failed: %s\n", t, derr.c_str());
+                            continue;
+                        }
+                        const double fdValue = (dual.GetValue(zp, dp) - dual.GetValue(zm, dm)) / (2 * t);
+                        dual.GetGradient(zp, dp, gp);
+                        dual.GetGradient(zm, dm, gm);
+                        const PP::JointDual::Vector fdHess = (gp - gm) / (2 * t);
+                        std::printf("  t %.0e: value error %.2e, gradient error %.2e\n", t,
+                                    std::fabs(fdValue - exact) / std::max(std::fabs(exact), 1e-300),
+                                    (fdHess + Nv).norm() / scale);
+                    }
+                }
+                // Degenerate features: facets and free-surface arcs shorter than 0.02 h (h = the spacing of
+                // the sites), with their sites, position and the radius of the surface.
+                std::printf("== features shorter than 0.02 h = %.4e\n", 0.02 * h);
+                for (size_t f = 0; f < d.GetNumFacets(); ++f) {
+                    const auto& F = d.GetFacet(f);
+                    if (F._area < 0.02 * h) {
+                        std::printf("  facet %zu: sites %d (%.5f, %.5f) and %d (%.5f, %.5f), length %.3e, centre (%.5f, %.5f)\n",
+                                    f, F._i, q[2 * F._i], q[2 * F._i + 1], F._j, q[2 * F._j], q[2 * F._j + 1], F._area,
+                                    F._centroid[0], F._centroid[1]);
+                    }
+                }
+                for (size_t k = 0; k < d.GetNumSurfaces(); ++k) {
+                    const auto& S = d.GetSurface(k);
+                    if (S._area < 0.02 * h) {
+                        std::printf("  surface %zu: site %d (%.5f, %.5f), arc %.3e, radius %.4e, centre (%.5f, %.5f)\n",
+                                    k, S._i, q[2 * S._i], q[2 * S._i + 1], S._area, d.GetSurfaceRadius(k),
+                                    S._centroid[0], S._centroid[1]);
+                    }
+                }
+                continue;  // the directional checks replace the full finite differences
+            }
             const int stride = dual.GetStride();
             const int m = int(n) * stride;  // the fluid variables only (air: fixed at 0)
             // Central differences of the value: the round-off error of the value (~1e-16 |F| / step) is
             // what limits the step; 1e-6 is accurate to 1e-10 here (1e-8 gave 1e-8 error with the air cells).
-            const double step = 1e-6;
+            const double step = checkStep;
             std::vector<std::pair<double, int>> gradErr{static_cast<size_t>(m)}, hessErr{static_cast<size_t>(m)};
             double gScale = 0.0, nScale = 0.0;
             for (int k = 0; k < m; ++k) {

@@ -120,6 +120,8 @@ public:
         Damping                _damping;     // the other solvers
         // Optional progress log (one line per iteration).
         std::ostream* _log = nullptr;
+        // Diagnostics: with _log, the length of each facet (i, j) is logged at every iteration (0 if absent).
+        std::vector<std::pair<int, int>> _watchFacets;
         // Optional observer of every iterate (the start and each accepted
         // step), called with the multipliers z and the result so far (its
         // diagram and residuals are those of z).

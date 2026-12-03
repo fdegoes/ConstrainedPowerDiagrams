@@ -213,6 +213,18 @@ DualSolver::_Log(const Result& res, double stepLength) const
     *_params._log << "  iter " << res._iterations << "  value " << res._value << "  volume residual "
                   << res._volumeResidual << "  shift residual " << res._shiftResidual << "  step " << stepLength
                   << std::endl;
+    for (const auto& pair : _params._watchFacets) {
+        double length = 0.0;
+        if (res._diagram.GetNumFacets() > 0) {
+            for (size_t f = 0; f < res._diagram.GetNumFacets(); ++f) {
+                const auto& F = res._diagram.GetFacet(f);
+                if (F._i == pair.first and F._j == pair.second) {
+                    length = F._area;
+                }
+            }
+        }
+        *_params._log << "    facet " << pair.first << "-" << pair.second << " length " << length << std::endl;
+    }
 }
 
 bool
