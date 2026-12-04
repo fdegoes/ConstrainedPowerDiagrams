@@ -2,6 +2,8 @@
 #include "core/domain.h"
 #include "core/geometry.h"
 
+#include <Eigen/Dense>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -363,6 +365,188 @@ DualSolver::_TakeDampedStep(const JointDual& dual, const Vector& g, Vector& z, R
     return false;
 }
 
+void
+DualSolver::_BuildCoarseSpace(const JointDual& dual)
+{
+    // Hat functions of a grid of G cells per axis over the bounding box of
+    // the targets, at the targets: coefficient d m + c (node m, component c)
+    // moves the shift component c of the sites around node m.
+    const int dim = dual.GetDimension();
+    const int n = dual.GetNumSites();
+    const int G = _params._coarseGridSize;
+    const std::vector<double>& t = dual.GetTargets();
+    double lo[3], hi[3];
+    for (int c = 0; c < dim; ++c) {
+        lo[c] = HUGE_VAL;
+        hi[c] = -HUGE_VAL;
+        for (int i = 0; i < n; ++i) {
+            lo[c] = std::min(lo[c], t[size_t(dim * i + c)]);
+            hi[c] = std::max(hi[c], t[size_t(dim * i + c)]);
+        }
+    }
+    int numNodes = 1;
+    for (int c = 0; c < dim; ++c) {
+        numNodes *= G + 1;
+    }
+    std::vector<Eigen::Triplet<double>> entries;
+    for (int i = 0; i < n; ++i) {
+        int cell[3];
+        double frac[3];
+        for (int c = 0; c < dim; ++c) {
+            const double x = hi[c] > lo[c] ? (t[size_t(dim * i + c)] - lo[c]) / (hi[c] - lo[c]) * G : 0.0;
+            cell[c] = std::min(G - 1, std::max(0, int(std::floor(x))));
+            frac[c] = std::min(1.0, std::max(0.0, x - cell[c]));
+        }
+        for (int corner = 0; corner < (1 << dim); ++corner) {
+            int node = 0;
+            double phi = 1.0;
+            for (int c = dim - 1; c >= 0; --c) {
+                const int bit = (corner >> c) & 1;
+                node = node * (G + 1) + cell[c] + bit;
+                phi *= bit ? frac[c] : 1.0 - frac[c];
+            }
+            if (phi > 0.0) {
+                for (int c = 0; c < dim; ++c) {
+                    entries.emplace_back(dim * i + c, dim * node + c, phi);
+                }
+            }
+        }
+    }
+    _coarseP.resize(dim * n, dim * numNodes);
+    _coarseP.setFromTriplets(entries.begin(), entries.end());
+}
+
+bool
+DualSolver::_TakeCoarseStep(JointDual& dual, const Vector& g, double fineIncrease, Vector& z, Result& res)
+{
+    using Dense = Eigen::MatrixXd;
+    const int dim = dual.GetDimension();
+    const int n = dual.GetNumSites();
+    const int stride = dual.GetStride();
+    // N without the pair regularization, split into the shift and weight
+    // blocks.
+    const auto t0 = std::chrono::steady_clock::now();
+    SparseMatrix Nc;
+    dual.SetPairActivity(0.0);  // _Solve() sets it again at the next iteration
+    dual.GetNegatedHessian(res._diagram, _params._regularization, Nc);
+    res._hessianSeconds += _Seconds(t0);
+    const auto t1 = std::chrono::steady_clock::now();
+    std::vector<int> block(size_t(Nc.rows())), local(size_t(Nc.rows()));  // block 0: shift, 1: weight
+    for (int i = 0; i < n; ++i) {
+        for (int c = 0; c < dim; ++c) {
+            block[size_t(stride * i + c)] = 0;
+            local[size_t(stride * i + c)] = dim * i + c;
+        }
+        block[size_t(stride * i + dim)] = 1;
+        local[size_t(stride * i + dim)] = i;
+    }
+    std::vector<Eigen::Triplet<double>> uu, uw, ww;
+    for (Eigen::Index k = 0; k < Nc.outerSize(); ++k) {
+        for (SparseMatrix::InnerIterator it(Nc, k); it; ++it) {
+            const int r = int(it.row()), c = int(it.col());
+            const int br = block[size_t(r)], bc = block[size_t(c)];
+            const int lr = local[size_t(r)], lc = local[size_t(c)];
+            if (br == 0 and bc == 0) {
+                uu.emplace_back(lr, lc, it.value());
+            } else if (br == 0 and bc == 1) {
+                uw.emplace_back(lr, lc, it.value());
+            } else if (br == 1 and bc == 1) {
+                ww.emplace_back(lr, lc, it.value());
+            }
+        }
+    }
+    SparseMatrix Nuu(dim * n, dim * n), Nuw(dim * n, n), Nww(n, n);
+    Nuu.setFromTriplets(uu.begin(), uu.end());
+    Nuw.setFromTriplets(uw.begin(), uw.end());
+    Nww.setFromTriplets(ww.begin(), ww.end());
+    Vector gu(dim * n), gw(n);
+    for (int i = 0; i < n; ++i) {
+        for (int c = 0; c < dim; ++c) {
+            gu[dim * i + c] = g[stride * i + c];
+        }
+        gw[i] = g[stride * i + dim];
+    }
+    // Weights eliminated: for coarse coefficients a, the weights maximizing
+    // the model are y - X a, with X = Nww^-1 Nwu P and y = Nww^-1 gw.
+    _weightLlt.SetBlockSize(1);
+    _weightLlt.compute(Nww);
+    if (_weightLlt.info() != Eigen::Success) {
+        res._factorSeconds += _Seconds(t1);
+        return false;
+    }
+    const SparseMatrix& P = _coarseP;
+    const Eigen::Index k = P.cols();
+    const Dense B = Dense(SparseMatrix(Nuw.transpose() * P));  // Nwu P, n x k
+    Dense X(n, k);
+    for (Eigen::Index j = 0; j < k; ++j) {
+        X.col(j) = _weightLlt.solve(B.col(j));
+    }
+    const Vector y = _weightLlt.solve(gw);
+    Dense S = Dense(SparseMatrix(P.transpose() * (Nuu * P))) - B.transpose() * X;
+    S = 0.5 * (S + S.transpose());
+    const Vector r = P.transpose() * gu - B.transpose() * y;
+    const Vector D2 = S.diagonal().cwiseMax(1e-300);
+    res._factorSeconds += _Seconds(t1);
+
+    const Damping& lm = _params._damping;
+    ShiftedDiagram trial;
+    std::string trialError;
+    Vector dz(Nc.rows());
+    for (int rejections = 0; rejections <= lm._maxRejections; ++rejections) {
+        if (_coarseMu > lm._maxDamping) {
+            break;
+        }
+        Dense Sd = S;
+        Sd.diagonal() += _coarseMu * D2;
+        const Eigen::LDLT<Dense> ldlt(Sd);
+        if (ldlt.info() != Eigen::Success) {
+            return false;
+        }
+        const Vector a = ldlt.solve(r);
+        const Vector du = P * a;
+        const Vector dw = y - X * a;
+        for (int i = 0; i < n; ++i) {
+            for (int c = 0; c < dim; ++c) {
+                dz[stride * i + c] = du[dim * i + c];
+            }
+            dz[stride * i + dim] = dw[i];
+        }
+        if (_params._stretchLimit > 0.0 and dual.HasFrozenEdges()) {
+            dz *= dual.GetMaxStep(z, dz, _params._stretchLimit);
+        }
+        const double predicted = g.dot(dz) - 0.5 * dz.dot(Nc * dz);
+        if (rejections == 0 and not (predicted > _params._coarseGainRatio * fineIncrease)) {
+            return false;  // the fine step is expected to do as well
+        }
+        const Vector zTrial = z + dz;
+        ++res._numBuilds;
+        const auto t2 = std::chrono::steady_clock::now();
+        const bool built = dual.Build(zTrial, trial, trialError);
+        res._buildSeconds += _Seconds(t2);
+        double value = res._value;
+        double rho = -1.0;
+        if (built and _AcceptTrial(dual, zTrial, trial, predicted, lm._acceptRatio, res, value, rho)) {
+            const double t = 2.0 * rho - 1.0;
+            _coarseMu = std::max(lm._minDamping, _coarseMu * std::max(1.0 / 3.0, 1.0 - t * t * t));
+            _coarseMuGrowth = 2.0;
+            z = zTrial;
+            res._diagram = std::move(trial);
+            res._value = value;
+            ++res._iterations;
+            ++res._coarseSteps;
+            _Log(res, _coarseMu, dual);
+            if (_params._log != nullptr) {
+                *_params._log << "    coarse step: predicted increase " << predicted << " rho " << rho << " rejections "
+                              << rejections << std::endl;
+            }
+            return true;
+        }
+        _coarseMu = std::max(_coarseMu, 1e-300) * _coarseMuGrowth;
+        _coarseMuGrowth *= 2.0;
+    }
+    return false;
+}
+
 bool
 DualSolver::_AcceptTrial(
     const JointDual& dual,
@@ -416,6 +600,15 @@ DualSolver::_Solve(JointDual& dual, Vector& z, bool useLineSearch)
     const bool freeze = dual.HasShifts() and not _useLineSearch and _params._stretchLimit > 0.0;
     double startShiftResidual = -1.0;
     _resetDamping = true;
+    const bool coarse = _coarseAllowed and _params._coarseGridSize > 0 and dual.HasShifts() and dual.HasWeights() and
+                        not _useLineSearch;
+    if (coarse) {
+        _BuildCoarseSpace(dual);
+        _coarseMu = _params._damping._initialDamping;
+        _coarseMuGrowth = 2.0;
+    }
+    std::vector<double> residuals;      // of the iterates, for the stall test of the coarse steps
+    double fineIncrease = HUGE_VAL;     // actual increase of the last fine step
     Vector g, dz, stationarity;
     for (;;) {
         dual.GetGradient(z, res._diagram, g);
@@ -462,8 +655,19 @@ DualSolver::_Solve(JointDual& dual, Vector& z, bool useLineSearch)
             res._status = Status::MaxIterations;
             return res;
         }
+        residuals.push_back(res._residual);
+        if (coarse) {
+            const size_t W = size_t(std::max(1, _params._coarseStallWindow));
+            if (residuals.size() > W and
+                res._residual > _params._coarseStallFactor * residuals[residuals.size() - 1 - W] and
+                _TakeCoarseStep(dual, g, fineIncrease, z, res)) {
+                continue;
+            }
+        }
+        const double before = res._value;
         const bool ok = useLineSearch ? _TakeLineSearchStep(dual, g, dz, z, res)
                                       : _TakeDampedStep(dual, g, z, res);
+        fineIncrease = res._value - before;
         if (not ok) {
             return res;
         }
@@ -540,6 +744,7 @@ JointSolver::Solve(
     const Vector z0 = _PackInitial(dual, shifts, weights);
     Vector z = z0;
     _buildOffset = 0;
+    _coarseAllowed = true;
     Result res = _Solve(dual, z);
     // Restarts from the start z0 with a wider pair regularization (see Parameters::_pairRestarts): it changes the early
     // iterations, which decide whether close generator pairs collapse. The
@@ -548,7 +753,7 @@ JointSolver::Solve(
     const Parameters saved = GetParameters();
     Result best = res;
     Vector zBest = z;
-    int iterations = res._iterations, builds = res._numBuilds;
+    int iterations = res._iterations, builds = res._numBuilds, coarseSteps = res._coarseSteps;
     double buildSeconds = res._buildSeconds, hessianSeconds = res._hessianSeconds;
     double factorSeconds = res._factorSeconds;
     std::string warning = res._warning;
@@ -565,6 +770,7 @@ JointSolver::Solve(
         ++attempts;
         iterations += res._iterations;
         builds += res._numBuilds;
+        coarseSteps += res._coarseSteps;
         buildSeconds += res._buildSeconds;
         hessianSeconds += res._hessianSeconds;
         factorSeconds += res._factorSeconds;
@@ -582,7 +788,9 @@ JointSolver::Solve(
     }
     GetParameters() = saved;
     _buildOffset = 0;
+    _coarseAllowed = false;
     best._iterations = iterations;
+    best._coarseSteps = coarseSteps;
     best._numBuilds = builds;
     best._buildSeconds = buildSeconds;
     best._hessianSeconds = hessianSeconds;

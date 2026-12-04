@@ -116,6 +116,21 @@ public:
         // reducible diagrams (latex/appendix-nullspace.tex). It changes the
         // steps, not the objective or the solution. 0 disables it.
         double _stretchLimit = 0.5;
+        // Coarse-grid correction (JointSolver, i.e. H, only): a step restricted to smooth shift fields, the
+        // hat functions (bilinear in 2D, trilinear in 3D) of a grid of
+        // coarseGridSize cells per axis over the bounding box of the
+        // targets, with the weights eliminated through the weight block of
+        // N, and N without the pair regularization (which stiffens these
+        // smooth stretches). It replaces the fine step of an iteration when
+        // the solve stalls (the residual is above coarseStallFactor times
+        // its value coarseStallWindow iterations before) and its predicted
+        // increase is above coarseGainRatio times the actual increase of the
+        // last fine step; a rejected coarse step falls back to the fine one.
+        // 0 disables it.
+        int    _coarseGridSize = 8;
+        int    _coarseStallWindow = 5;
+        double _coarseStallFactor = 0.5;
+        double _coarseGainRatio = 2.0;
         LineSearch::Parameters _lineSearch;  // VolumeSolver
         Damping                _damping;     // the other solvers
         // Optional progress log (one line per iteration).
@@ -140,6 +155,7 @@ public:
         // the returned one.
         int            _attempts = 1;
         int            _attemptIterations = 0;
+        int            _coarseSteps = 0;  // accepted coarse-grid steps (Parameters::_coarseGridSize)
         double         _residual = 0.0;        // JointDual::GetResidual(), <= 1 when converged
         double         _volumeResidual = 0.0;  // max_i |g_w_i| / Vbar_i
         double         _shiftResidual = 0.0;   // max_i |g_u_i| / (2 Vbar_i^((d+1)/d))
@@ -168,6 +184,7 @@ public:
 
 protected:
     int          _buildOffset = 0;           // Result::_previousBuilds of the next solve
+    bool         _coarseAllowed = false;     // Parameters::_coarseGridSize applies (JointSolver)
     using Cholesky = SparseCholesky;
 
     // Maximizes dual from z (the solution, or the last accepted iterate, on
@@ -226,6 +243,14 @@ private:
     bool _ComputeDampedStep(const JointDual& dual, const Vector& g, double mu, Vector& p);
 
     double _ComputeModelIncrease(const Vector& g, const Vector& p) const;
+    // Coarse-grid correction (Parameters::_coarseGridSize): the
+    // interpolation P of the coarse fields at the targets, built once per
+    // solve, and the step of an iteration. _TakeCoarseStep() returns true
+    // when a coarse step was accepted (z and res updated), false when it
+    // was not worth taking (gain test against fineIncrease) or no trial was
+    // accepted, in which case the fine step is taken.
+    void _BuildCoarseSpace(const JointDual& dual);
+    bool _TakeCoarseStep(JointDual& dual, const Vector& g, double fineIncrease, Vector& z, Result& res);
     // Residual of a trial gradient comparable with Result::_residual.
     double _ComputeTrialResidual(const JointDual& dual, const Vector& g) const;
 
@@ -239,6 +264,10 @@ private:
     double       _mu = 0.0;         // damping (Levenberg-Marquardt)
     double       _muGrowth = 2.0;   // Nielsen's nu
     bool         _resetDamping = true;  // set mu to its initial value at the next step
+    SparseMatrix _coarseP;          // coarse coefficients -> shifts (n d x k)
+    Cholesky     _weightLlt;        // weight block of N (coarse steps)
+    double       _coarseMu = 0.0;   // damping of the coarse steps
+    double       _coarseMuGrowth = 2.0;
 };
 
 // Maximizes the softened joint dual H_alpha (latex/contributions.tex,

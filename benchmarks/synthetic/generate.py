@@ -16,7 +16,7 @@ Axes:
               not in the default cases; written to volumes.txt)
             ovt: anisotropic optimal Voronoi tessellations (benchmarks/ovt/ovt.py),
               not in the default cases; the noise index selects the Hessian
-              ratio R = 4, 16, 64 (cell aspect up to 2, 4, 8) instead of the
+              ratio R = 2, 4, 8 (cell aspect up to about 1.4, 2, 2.8) instead of the
               spacing, and the generators and weights are the shifted sites
               of the OVT diagram after ovt.ITERS Lloyd iterations
   seed      of the generators

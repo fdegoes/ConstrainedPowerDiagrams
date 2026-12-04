@@ -22,6 +22,8 @@
 //                   the close pairs (for the stopping rules of other methods)
 //   restarts k g    DualSolver::Parameters::_pairRestarts, _pairRestartGrowth
 //   stretchlimit t  DualSolver::Parameters::_stretchLimit
+//   coarse G [W f k] DualSolver::Parameters::_coarseGridSize, _coarseStallWindow, _coarseStallFactor,
+//                   _coarseGainRatio (coarse-grid correction)
 //   volumes  n values
 //   targets  dim n values (cbar)
 //   sites    dim n values (q)
@@ -66,6 +68,10 @@ struct Case
     int                 _restarts = -1;  // < 0: the solver default
     double              _restartGrowth = 2.0;
     double              _stretchLimit = -1.0;  // < 0: the solver default
+    int                 _coarseGrid = -1;      // coarse: < 0 the solver default, 0 off
+    int                 _coarseWindow = -1;    // < 0: the solver defaults
+    double              _coarseFactor = -1.0;
+    double              _coarseRatio = -1.0;
     bool                _trajectory = true;
     bool                _lightTrajectory = false;
     std::vector<double> _volumes, _targets, _sites;
@@ -127,6 +133,13 @@ _ReadCase(const std::string& path, Case& c, std::string& err)
             ok = bool(in >> c._pairRadius >> c._pairScale);
         } else if (key == "stretchlimit") {
             ok = bool(in >> c._stretchLimit);
+        } else if (key == "coarse") {
+            ok = bool(in >> c._coarseGrid);
+            if (ok and not (in >> c._coarseWindow >> c._coarseFactor >> c._coarseRatio)) {
+                c._coarseWindow = -1;
+                c._coarseFactor = c._coarseRatio = -1.0;
+                in.clear();
+            }
         } else if (key == "volumes") {
             ok = _ReadValues(in, size_t(c._n), c._volumes);
         } else if (key == "targets") {
@@ -276,6 +289,14 @@ main(int argc, char** argv)
     if (c._stretchLimit >= 0.0) {
         params._stretchLimit = c._stretchLimit;
     }
+    if (c._coarseGrid >= 0) {
+        params._coarseGridSize = c._coarseGrid;
+    }
+    if (c._coarseWindow >= 0) {
+        params._coarseStallWindow = c._coarseWindow;
+        params._coarseStallFactor = c._coarseFactor;
+        params._coarseGainRatio = c._coarseRatio;
+    }
 
     // Radius of the pair regularization, to record the regularized pairs.
     // The cell size (|domain| / n)^(1/d), as in JointDual::_GetCellSize().
@@ -381,7 +402,7 @@ main(int argc, char** argv)
         << ",\"startIterations\":" << start._iterations
         << ",\"startBuilds\":" << start._numBuilds << ",\"startSeconds\":" << startSeconds
         << ",\"iterations\":" << res._iterations << ",\"attempts\":" << res._attempts
-        << ",\"attemptIterations\":" << res._attemptIterations
+        << ",\"attemptIterations\":" << res._attemptIterations << ",\"coarseSteps\":" << res._coarseSteps
         << ",\"numBuilds\":" << startBuilds + (usable ? res._numBuilds : 0) << ",\"seconds\":" << seconds
         << ",\"buildSeconds\":" << res._buildSeconds << ",\"hessianSeconds\":" << res._hessianSeconds
         << ",\"factorSeconds\":" << res._factorSeconds << ",\"volumeResidual\":" << _Num{res._volumeResidual}

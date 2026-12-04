@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the power diagrams of the synthetic benchmark at n = 10 (seed 1),
-one PDF per noise level and volume distribution, for the 2 x 3 gallery of the
-paper:
+one PDF per noise level and volume distribution, for the 3 x 3 gallery of the
+paper (rows uniform, Voronoi and, with --volumes ... ovt, the OVT cases at --ovt-n):
   <out>/synthetic-noise<k>-<volumes>.pdf
 The cells are clipped to the unit square and filled with a light tint of a
 random colour; the colour belongs to the generator, so the two volume distributions of one

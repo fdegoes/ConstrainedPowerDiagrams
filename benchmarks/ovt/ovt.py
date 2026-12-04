@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SOLVE = os.path.join(ROOT, "build", "solveCells")
 
-RATIOS = (4.0, 16.0, 64.0)  # Hessian eigenvalue ratio at x_1 = 1 per level (the "noise" index of the cases)
+RATIOS = (2.0, 4.0, 8.0)  # Hessian eigenvalue ratio at x_1 = 1 per level (the "noise" index of the cases)
 ITERS = 100
 START_SPACING = 0.8  # minimum distance of the starting sites, in cell sizes h
 

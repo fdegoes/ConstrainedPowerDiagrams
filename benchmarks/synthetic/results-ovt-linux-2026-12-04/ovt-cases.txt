@@ -1,0 +1,5 @@
+R 1: 100 cases, Lloyd residual median 9.0e-03 max 2.4e-02, aspect median 1.00 max 1.00
+R 2: 100 cases, Lloyd residual median 8.8e-03 max 2.5e-02, aspect median 1.11 max 1.41
+R 4: 100 cases, Lloyd residual median 9.3e-03 max 2.6e-02, aspect median 1.30 max 1.99
+R 6: 100 cases, Lloyd residual median 1.1e-02 max 2.4e-02, aspect median 1.47 max 2.44
+R 8: 100 cases, Lloyd residual median 1.1e-02 max 3.1e-02, aspect median 1.62 max 2.82

@@ -40,7 +40,7 @@ NOISE = {"0": ("low", None), "1": ("mid", None), "2": ("high", None)}  # panel t
 VOLUMES = {"voronoi": ("o", "-", "Voronoi", "#eb6834"), "uniform": ("s", "--", "uniform", "#2a78d6"),
            "ovt": ("^", ":", "OVT", "#1baf7a")}  # marker, line style, label, colour (categorical slots 2, 1, 3)
 # For the OVT cases the noise index is the Hessian ratio R (benchmarks/ovt/ovt.py).
-OVT_RATIOS = {"0": 4, "1": 16, "2": 64}
+OVT_RATIOS = {"0": 2, "1": 4, "2": 8}
 INK = "#2b2a27"  # text ink, not a series color
 
 GRID = "#e4e2dc"

@@ -1,0 +1,18 @@
+commit 730db2dc7a5d4266308484939ab0ab991cbe5508 Thu Dec 3 13:10:16 2026 -0800
+Linux inhuman 5.14.0-570.62.1.el9_6.x86_64 #1 SMP PREEMPT_DYNAMIC Tue Nov 11 10:10:59 EST 2025 x86_64 x86_64 x86_64 GNU/Linux
+CPU(s):                                  15
+Model name:                              AMD EPYC 7763 64-Core Processor
+15
+thread variables: none
+	libcholmod.so.3 => /pixar/d2/sets/vfx2025.002/lib/libcholmod.so.3 (0x00007f4c55bfe000)
+	libgomp.so.1 => /lib64/libgomp.so.1 (0x00007f4c55a91000)
+	libiomp5.so => /pixar/d2/sets/vfx2025.002/lib/./libiomp5.so (0x00007f4c55018000)
+	libmkl_intel_lp64.so.2 => /pixar/d2/sets/vfx2025.002/lib/./libmkl_intel_lp64.so.2 (0x00007f4c5409e000)
+	libmkl_core.so.2 => /pixar/d2/sets/vfx2025.002/lib/./libmkl_core.so.2 (0x00007f4c50046000)
+	libmkl_intel_thread.so.2 => /pixar/d2/sets/vfx2025.002/lib/./libmkl_intel_thread.so.2 (0x00007f4c4dcba000)
+CMAKE_BUILD_TYPE:STRING=Release
+CMAKE_CXX_COMPILER:FILEPATH=/bin/c++
+PP_SPARSE_SOLVER:STRING=Cholmod
+SUITESPARSE_DIR:PATH=/pixar/d2/sets/vfx2025.002
+numpy 2.4.6 scipy 1.17.1
+ 13:14:15 up 24 days,  6:54,  1 user,  load average: 1.14, 0.80, 2.18

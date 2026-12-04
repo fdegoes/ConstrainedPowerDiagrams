@@ -170,17 +170,25 @@
   \begin{algorithmic}[1]
     \Require \algwrap{sites $\qq$, targets $\tcentroid$, initial weights $\weight^0$, volumes $\pvol$, stiffness $\alpha$ ($\infty$ for $\jointdual$), tolerance $\tol$}
     \State $\mathbf{z} = (\shift, \weight) \gets (0, \weight^0)$
-    \State $\mu \gets 10^{-3}$
+    \State $\mu \gets 10^{-3}$, \ $\mu_c \gets 10^{-3}$, \ $\Delta_f \gets \infty$
     \State build the power diagram of $\qq$ shifted by $\mathbf{z}$ \Comment{\eqref{eq:shifted-site}}
     \For{$k = 0, 1, \dots, \mathrm{maxNewton}$}
       \State $\gvec = (\gvec^\shift_i, g^\weight_i)_i \gets \nabla\jointdual_\alpha(\mathbf{z})$ \Comment{\eqref{eq:joint-gradient}, \eqref{eq:regularized-gradient-shift}}
       \If{$\gvec$ passes the test \eqref{eq:results-termination}}
         \State \Return $(\shift, \weight)$
       \EndIf
+      \State $\varepsilon^k \gets \max(\varepsilon_\weight, \varepsilon_\shift) / \tol$ \Comment{residual}
       \State $R \gets 1.2\,\bar{r}\min(1, \varepsilon_\shift / \varepsilon^0_\shift)$
       \State $\Nmat \gets$ Alg.~\ref{alg:hessian-reg} at $\mathbf{z}$ with pair radius $R$
       \State freeze $d_{ij}$ and $\mathbf{e}_{ij}$ at $\mathbf{z}$
-      \State $(\mathbf{z}, \mu) \gets$ Alg.~\ref{alg:lm-step} with $\mathbf{z}$, $\gvec$, $\Nmat$, $\mu$, and $\alpha$
+      \If{$\alpha = \infty$, $k \ge 5$ and $\varepsilon^k > \tfrac{1}{2}\,\varepsilon^{k-5}$} \Comment{stall (\S\ref{sec:implementation})}
+        \State $(\mathbf{z}', \mu_c) \gets$ Alg.~\ref{alg:coarse-step} with $\mathbf{z}$, $\gvec$, $\mu_c$, and $\Delta_f$
+        \If{a coarse step was accepted}
+          \State $\mathbf{z} \gets \mathbf{z}'$, and \textbf{continue} with the next $k$
+        \EndIf
+      \EndIf
+      \State $(\mathbf{z}', \mu) \gets$ Alg.~\ref{alg:lm-step} with $\mathbf{z}$, $\gvec$, $\Nmat$, $\mu$, and $\alpha$
+      \State $\Delta_f \gets \jointdual_\alpha(\mathbf{z}') - \jointdual_\alpha(\mathbf{z})$, \ $\mathbf{z} \gets \mathbf{z}'$ \Comment{last damped increase}
     \EndFor
   \end{algorithmic}
 \end{algorithm}
@@ -205,6 +213,35 @@
       \EndIf
       \State $\mu \gets 2^k\,\mu$ \Comment{rejected}
     \EndFor
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+  \caption{Coarse correction step on $\jointdual$ (\S\ref{sec:implementation}).}
+  \label{alg:coarse-step}
+  \begin{algorithmic}[1]
+    \Require \algwrap{multipliers $\mathbf{z}$, gradient $\gvec$, damping $\mu_c$, last damped increase $\Delta_f$}
+    \State $\mathrm{P} \gets$ hat functions of a grid of $m^d$ cells at the targets $\tcentroid_i$ \Comment{once per solve}
+    \State $\Nmat \gets$ Alg.~\ref{alg:hessian-reg} at $\mathbf{z}$ with pair radius $0$ \Comment{no pairing term}
+    \State $\mathrm{X} \gets \Nmat_{\weight\weight}^{-1}\Nmat_{\weight\shift}\mathrm{P}$, \ $\mathbf{y} \gets \Nmat_{\weight\weight}^{-1}\gvec^\weight$ \Comment{one factorization, $k$ solves}
+    \State $\mathrm{S} \gets \mathrm{P}\tr\Nmat_{\shift\shift}\mathrm{P} - \mathrm{P}\tr\Nmat_{\shift\weight}\mathrm{X}$, \ $\mathbf{r} \gets \mathrm{P}\tr(\gvec^\shift - \Nmat_{\shift\weight}\,\mathbf{y})$ \Comment{\eqref{eq:results-coarse}}
+    \State $\mathrm{D} \gets \mathrm{diag}(\mathrm{S})$
+    \For{$j = 1, 2, \dots, \mathrm{maxTrials}$}
+      \State solve $(\mathrm{S} + \mu_c\,\mathrm{D})\,\mathbf{a} = \mathbf{r}$ \Comment{dense, $k \times k$}
+      \State $\delta\mathbf{z} \gets (\mathrm{P}\,\mathbf{a},\, \mathbf{y} - \mathrm{X}\,\mathbf{a})$ \Comment{weights eliminated}
+      \State $\delta\mathbf{z} \gets t\,\delta\mathbf{z}$, with $t$ the truncation of Alg.~\ref{alg:lm-step}
+      \State $\Delta \gets \gvec\tr\delta\mathbf{z} - \tfrac{1}{2}\,\delta\mathbf{z}\tr\Nmat\,\delta\mathbf{z}$ \Comment{predicted increase}
+      \If{$j = 1$ and $\Delta \le 2\,\Delta_f$}
+        \State \Return no step \Comment{the damped step suffices}
+      \EndIf
+      \State $\mathbf{z}' \gets \mathbf{z} + \delta\mathbf{z}$, and build its power diagram \Comment{\eqref{eq:shifted-site}}
+      \State $\varrho \gets \bigl(\jointdual(\mathbf{z}') - \jointdual(\mathbf{z})\bigr) / \Delta$ \Comment{gain ratio}
+      \If{no cell is empty and $\varrho > 10^{-4}$}
+        \State \Return \algwrap{$\mathbf{z}'$, its power diagram, and $\mu_c \max\bigl(\tfrac{1}{3}, 1 - (2\varrho - 1)^3\bigr)$}
+      \EndIf
+      \State $\mu_c \gets 2^j\,\mu_c$ \Comment{rejected}
+    \EndFor
+    \State \Return no step
   \end{algorithmic}
 \end{algorithm}
 

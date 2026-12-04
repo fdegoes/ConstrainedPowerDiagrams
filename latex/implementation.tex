@@ -57,6 +57,22 @@ We then shorten each step to the largest $t \!\le\! 1$ for which every $s_{ij}(t
 Since these safeguards only change the path of the iterates, they cannot prevent a collapse that the objective itself drives.
 When the supremum of $\jointdual_\alpha$ is only approached as two generators merge, \eg for $\alpha$ far above the bound \eqref{eq:regularized-distinct} on unrealizable targets, the truncation slows this collapse to a geometric approach, and the solve ends at its iteration limit rather than at a degenerate diagram.
 
+When solving for $\jointdual$, we complement these safeguards with a \emph{coarse correction} for targets that require a large but smooth displacement of the generators, as in the anisotropic cases of Fig.~\ref{fig:synthetic-gallery}.
+Along such displacements, the curvature of $\jointdual$ is orders of magnitude smaller than along local ones, while the pairing term penalizes the small changes they make to every short dual edge, so that the damped steps stall far from the maximizer.
+We thus also consider steps whose shifts are restricted to smooth fields $\delta\shift = \mathrm{P}\,\mathbf{a}$, spanned by the bilinear (trilinear in 3D) hat functions of a grid with $m \!=\! 8$ cells per axis over the bounding box of the targets, evaluated at the targets $\tcentroid_i$, with $k = d\,(m+1)^d$ coefficients $\mathbf{a}$.
+With the blocks of $\Nmat$ assembled without the pairing term, we eliminate the weights through the weight block $\Nmat_{\weight\weight}$ by choosing $\smash{\delta\weight = \Nmat_{\weight\weight}^{-1}(\gvec^\weight - \Nmat_{\weight\shift}\mathrm{P}\,\mathbf{a})}$, which maximizes the quadratic model for fixed $\mathbf{a}$, and obtain the $k \times k$ system $\mathrm{S}\,\mathbf{a} = \mathbf{r}$ with
+\begin{equation}
+  \mathrm{S} = \mathrm{P}\tr\bigl(\Nmat_{\shift\shift} - \Nmat_{\shift\weight}\Nmat_{\weight\weight}^{-1}\Nmat_{\weight\shift}\bigr)\mathrm{P}
+  \quad\text{and}\quad
+  \mathbf{r} = \mathrm{P}\tr\bigl(\gvec^\shift - \Nmat_{\shift\weight}\Nmat_{\weight\weight}^{-1}\gvec^\weight\bigr) .
+  \label{eq:results-coarse}
+\end{equation}
+Its cost is one sparse factorization of the $n \times n$ weight block, $k$ triangular solves, and one dense $k \times k$ solve.
+The resulting step is damped, truncated and accepted as in Algorithm~\ref{alg:lm-step}, with a damping of its own (Algorithm~\ref{alg:coarse-step}).
+We only take it when the iterations stall, \ie when the residual of \eqref{eq:results-termination} has not halved over the last $5$ iterations, and when its predicted increase is more than twice the actual increase of the last damped step, in which case it replaces that step; if it is rejected, the damped step is taken instead.
+\revnote{New paragraph (2026-12-04): the coarse correction, \texttt{DualSolver::Parameters::\_coarseGridSize} (on for $\jointdual$ only, off in the integrators of \S\ref{sec:flow}).}
+\incnote{On Linux: it fixed every OVT failure tested (14 cases, $R = 4$--$8$, $n$ up to 6952, each in one attempt), and among the 120 seed-1 uniform and Voronoi cases it triggers only on one ($n = 6952$, Voronoi, high noise: 59 to 63 iterations). Update with the Mac benchmark run.}
+
 % Finally, if a solve does not converge within its iteration limit ($100$ iterations), or no step is accepted, we restart it from its initial multipliers with $R$ doubled, up to three times, and keep the converged attempt or, if none converges, the one with the smallest residual. The restart goes back to the initial multipliers rather than continuing from the last iterate with a larger $R$, since the pairing term mostly acts on the early iterations, which decide whether close generators approach each other, while the last iterate of a failed attempt is typically one where no step can be accepted.
 
 \end{document}

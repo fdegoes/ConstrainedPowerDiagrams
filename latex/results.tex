@@ -38,15 +38,18 @@ We generate $20$ sizes from $n \!=\! 10$ to $n \!=\! 10^4$, spaced logarithmical
     & \gallerycol{low noise} & \gallerycol{mid noise} & \gallerycol{high noise} \\[1pt]
     \galleryrow{uniform volumes} & \gallerypanel{0}{uniform} & \gallerypanel{1}{uniform} & \gallerypanel{2}{uniform} \\
     \galleryrow{Voronoi volumes} & \gallerypanel{0}{voronoi} & \gallerypanel{1}{voronoi} & \gallerypanel{2}{voronoi} \\
+    \galleryrow{anisotropic (OVT)} & \gallerypanel{0}{ovt} & \gallerypanel{1}{ovt} & \gallerypanel{2}{ovt} \\
   \end{tabular}
   \caption{%
-    Synthetic power diagrams with $n \!=\! 10$ cells in the unit square, for low, mid and high noise in the generators (columns, $\rho = 0.8$, $0.5$ and $0.25$) and the two volume distributions (rows).
+    Synthetic power diagrams with $n \!=\! 10$ cells in the unit square, for low, mid and high noise in the generators (columns, $\rho = 0.8$, $0.5$ and $0.25$) and the volume distributions (top two rows).
     The generators (black dots) are placed by dart throwing with a minimum distance of $\rho\,h$ between any two of them, where $h \!=\! \sqrt{1/n}$ is the mean cell size, so that a smaller $\rho$ gives a less uniform spacing.
     The prescribed volumes are equal (\emph{uniform}) or the volumes of the Voronoi cells of the generators (\emph{Voronoi}); the weights $\weight_i$ are those of the power diagram of the generators with these volumes.
-    The disk around each generator is schematic and illustrates its weight, not its power circle: since the weights of a diagram are defined up to a common constant, we subtract their mean $\overline{\weight}$ and set the radius of disk $i$ to $0.04 + 0.03\,(\weight_i - \overline{\weight}) / \weight_{\max}$, where $\weight_{\max}$ is the largest $|\weight_j - \overline{\weight}|$ over all six diagrams, so that disk sizes are comparable across panels.
+    The disk around each generator is schematic and illustrates its weight, not its power circle: since the weights of a diagram are defined up to a common constant, we subtract their mean $\overline{\weight}$ and set the radius of disk $i$ to $0.04 + 0.03\,(\weight_i - \overline{\weight}) / \weight_{\max}$, where $\weight_{\max}$ is the largest $|\weight_j - \overline{\weight}|$ over the six uniform and Voronoi diagrams, so that disk sizes are comparable across panels.
     The Voronoi diagrams have equal weights and are drawn without disks.
-    Each generator keeps its color across the two diagrams of a column, which share the same generators.
+    Each generator keeps its color across the uniform and Voronoi diagrams of a column, which share the same generators.
+    The bottom row shows the anisotropic cases, optimal Voronoi tessellations with $n \!=\! 100$ cells for the Hessian ratios $R \!=\! 2$, $4$ and $8$ (columns), whose cells are elongated up to aspect ratios of about $1.4$, $1.9$ and $2.7$; their generators lie outside the square and are not drawn.
   }
+  \revnote{New row (2026-12-03, ratios $R = 2, 4, 8$ since 2026-12-04): the anisotropic (OVT) cases, panels by benchmarks/synthetic/gallery.py --volumes uniform voronoi ovt.}
   \label{fig:synthetic-gallery}
 \end{figure}
 
