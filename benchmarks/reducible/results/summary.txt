@@ -1,0 +1,10 @@
+case                n   m status      iter       vol     shift     cells      gens  pred  meas  
+sym8               96   8 converged      1   2.2e-09   6.9e-09   4.0e-08   6.4e-08     6     6  ok
+overlay-line       58   2 converged      6   2.2e-09   1.4e-09   1.2e-07   9.6e-01     1     1  ok
+overlay-fan        71   5 converged      7   7.8e-09   5.7e-09   2.0e-07   1.1e+00     3     3  ok
+overlay-two        43   4 converged      9   1.7e-09   7.9e-09   1.9e-06   1.3e+00     1     1  ok
+overlay-stripes    27   5 converged      8   4.0e-12   7.8e-12   9.5e-11   1.0e+00     8     8  ok
+cut-4branch        25  13 converged      9   3.2e-11   2.5e-11   1.0e-09   7.0e-02     3     3  ok
+cut-1              19  10 converged      6   4.9e-09   3.0e-09   3.6e-07   3.6e-02     1     1  ok
+cut-chain          20  14 converged      7   1.4e-09   5.5e-10   1.9e-07   1.0e-01     2     2  ok
+vol, shift: residuals of rule 3; cells: largest vertex distance to the true cells / cell size; gens: largest distance to the true generators; pred, meas: extra null-space modes

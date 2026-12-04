@@ -1,0 +1,23 @@
+{
+ "case": "overlay-stripes",
+ "n": 27,
+ "m": 5,
+ "predictedExtra": 8,
+ "generalPosition": false,
+ "status": "converged",
+ "iterations": 8,
+ "seconds": 0.016351543,
+ "volumeResidual": 4.022447989722927e-12,
+ "shiftResidual": 7.803697581824267e-12,
+ "converged": true,
+ "weightConvention": 1.3954897740356056e-12,
+ "cellDistance": 9.47525608086881e-11,
+ "generatorDistance": 1.007363253844342,
+ "measuredExtra": 8,
+ "smallestNonzero": [
+  0.02405,
+  0.03906,
+  0.04275
+ ],
+ "ok": true
+}

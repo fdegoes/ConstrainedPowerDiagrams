@@ -1,0 +1,23 @@
+{
+ "case": "cut-4branch",
+ "n": 25,
+ "m": 13,
+ "predictedExtra": 3,
+ "generalPosition": true,
+ "status": "converged",
+ "iterations": 9,
+ "seconds": 0.017762535,
+ "volumeResidual": 3.242179764462396e-11,
+ "shiftResidual": 2.5037989635929567e-11,
+ "converged": true,
+ "weightConvention": 3.1321826975399144e-14,
+ "cellDistance": 9.976789503614642e-10,
+ "generatorDistance": 0.06968904665340028,
+ "measuredExtra": 3,
+ "smallestNonzero": [
+  0.005588,
+  0.005641,
+  0.00568
+ ],
+ "ok": true
+}

@@ -1,0 +1,23 @@
+{
+ "case": "overlay-fan",
+ "n": 71,
+ "m": 5,
+ "predictedExtra": 3,
+ "generalPosition": false,
+ "status": "converged",
+ "iterations": 7,
+ "seconds": 0.016336282,
+ "volumeResidual": 7.787720718299834e-09,
+ "shiftResidual": 5.7445924229256195e-09,
+ "converged": true,
+ "weightConvention": 1.2896999357302498e-13,
+ "cellDistance": 1.971536567135311e-07,
+ "generatorDistance": 1.0750267129987292,
+ "measuredExtra": 3,
+ "smallestNonzero": [
+  0.001208,
+  0.001978,
+  0.002919
+ ],
+ "ok": true
+}

@@ -1,0 +1,23 @@
+{
+ "case": "cut-1",
+ "n": 19,
+ "m": 10,
+ "predictedExtra": 1,
+ "generalPosition": true,
+ "status": "converged",
+ "iterations": 6,
+ "seconds": 0.010537806,
+ "volumeResidual": 4.9131778770686306e-09,
+ "shiftResidual": 2.96180447678003e-09,
+ "converged": true,
+ "weightConvention": 1.4433933795710474e-14,
+ "cellDistance": 3.5788743707732305e-07,
+ "generatorDistance": 0.0356555448687105,
+ "measuredExtra": 1,
+ "smallestNonzero": [
+  0.0007726,
+  0.0007742,
+  0.0009835
+ ],
+ "ok": true
+}

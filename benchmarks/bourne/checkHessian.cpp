@@ -214,6 +214,13 @@ main(int argc, char** argv)
         // the gauge cutoff, sorted ascending.
         const double big = lam.cwiseAbs().maxCoeff();
         std::printf("n %d  facets %zu  reduced Hessian (scaled): max eigenvalue %.3e\n", n, d.GetNumFacets(), big);
+        // The zero modes: the dim + 1 projected gauge modes and the localized
+        // homotheties of a reducible diagram (benchmarks/reducible).
+        int zeros = 0;
+        for (int k = 0; k < lam.size(); ++k) {
+            zeros += std::fabs(lam[k]) < 1e-10 * big;
+        }
+        std::printf("zero modes %d (gauge %d)\n", zeros, dim + 1);
         int printed = 0;
         for (int k = 0; k < lam.size() and printed < numEig; ++k) {
             if (std::fabs(lam[k]) < 1e-10 * big) {

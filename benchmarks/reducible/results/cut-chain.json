@@ -1,0 +1,23 @@
+{
+ "case": "cut-chain",
+ "n": 20,
+ "m": 14,
+ "predictedExtra": 2,
+ "generalPosition": true,
+ "status": "converged",
+ "iterations": 7,
+ "seconds": 0.011349716,
+ "volumeResidual": 1.4395803141207353e-09,
+ "shiftResidual": 5.458962444451117e-10,
+ "converged": true,
+ "weightConvention": 2.1894543616269266e-14,
+ "cellDistance": 1.8532916344817941e-07,
+ "generatorDistance": 0.10273181442332148,
+ "measuredExtra": 2,
+ "smallestNonzero": [
+  0.001721,
+  0.005311,
+  0.00566
+ ],
+ "ok": true
+}

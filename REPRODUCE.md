@@ -47,6 +47,7 @@ same CHOLMOD. On the Linux VM that is the VFX-set CHOLMOD 3.0.14, not `external/
 | Fig. scaling3d, 3D numbers | `synthetic.sh ours3d`, `lognormal3d` | Linux VM, 2026-11-24 / 25 | ~1 h | `benchmarks/synthetic/results3d-linux-2026-11-24`, `results3d-lognormal-linux-2026-11-25` |
 | OVT family (Sec. 6.1, in progress) | `synthetic.sh ovt2d`, `theirs-ovt`, `ovt3d` | Linux VM, `benchmarks/LINUX_OVT_PROMPT.md` | ~3–5 h (2D), ~2 h (3D) | `benchmarks/synthetic/results-ovt-linux-<date>` (after the run) |
 | Table tab:realizable, Fig. convergence | `bourne_examples.sh figures` / `run` | Linux VM, 2026-11-24 | ~35 min | `benchmarks/bourne/results/table1-own-2026-11-24` |
+| Fig. appendix-reducible (gallery) and its recovery claim | `external/bourne/.venv/bin/python latex/figures/nullspace_reducible.py`, `external/bourne/.venv/bin/python benchmarks/reducible/run_reducible.py` (needs `build/benchBourne`, `build/checkHessian`) | Linux workstation, 2026-12-03 | ~2 min each | `benchmarks/reducible/results/summary.txt` |
 | Fig. alpha-ablation (Sec. 6.2) | `fitting.sh ablation` | Mac | ~1 min | — |
 | Fig. ebsd and its numbers | `fitting.sh ebsd`, `ebsd-compare` | Mac (figure), Linux VM 2026-11-20 (comparison) | 1 min / ~40 min | `benchmarks/overnight/2026-11-20/bourne-approximate/summary.txt` |
 | Fig. foam | `fitting.sh foam` | Mac | ~1 min | — (data: `setup.sh --foam`) |

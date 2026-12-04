@@ -26,7 +26,7 @@ Status values:
 | EBSD grain map | `fig:ebsd` | `latex/figures/ebsd-*.pdf` | `benchmarks/figures/plot_ebsd.py` | Bourne EBSD data | exists |
 | foam | `fig:foam` | `latex/figures/foam-*.pdf` | `benchmarks/figures/plot_foam.py` | foam photo | exists |
 | flow blocks | `fig:flow-blocks` | `latex/figures/flow-blocks.tex` | `latex/figures/flow_blocks.py` | generated | exists |
-| nullspace, reducible | `fig:appendix-reducible` and nullspace figures | `latex/figures/nullspace/*.pdf` | `latex/figures/nullspace_*.py` | generated | exists |
+| nullspace, reducible | `fig:appendix-reducible` (gallery, panels `reducible-<case>.pdf`) and nullspace figures | `latex/figures/nullspace/*.pdf` | `latex/figures/nullspace_*.py` (cases: `benchmarks/reducible/reducible_cases.py`) | generated; recovery by H: `benchmarks/reducible/results/summary.txt` | exists (gallery 2026-12-03) |
 
 ## 2. Figures planned
 

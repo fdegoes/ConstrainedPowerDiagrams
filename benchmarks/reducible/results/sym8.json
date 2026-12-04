@@ -1,0 +1,23 @@
+{
+ "case": "sym8",
+ "n": 96,
+ "m": 8,
+ "predictedExtra": 6,
+ "generalPosition": false,
+ "status": "converged",
+ "iterations": 1,
+ "seconds": 0.005756717,
+ "volumeResidual": 2.196141846404519e-09,
+ "shiftResidual": 6.948937882011725e-09,
+ "converged": true,
+ "weightConvention": 1.4388843634846135e-13,
+ "cellDistance": 3.9578832413246966e-08,
+ "generatorDistance": 6.378791040502827e-08,
+ "measuredExtra": 6,
+ "smallestNonzero": [
+  0.001111,
+  0.001111,
+  0.001658
+ ],
+ "ok": true
+}
