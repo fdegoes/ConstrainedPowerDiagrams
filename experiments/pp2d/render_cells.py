@@ -390,6 +390,7 @@ def main():
     ap.add_argument("--free-surface", action="store_true", help="clip the cells by their discs (splash)")
     ap.add_argument("--dt-text", help="replaces 'dt = DT' in the title (e.g. for CFL substeps)")
     ap.add_argument("--jobs", type=int, default=1, help="frames rendered in parallel")
+    ap.add_argument("--include-start", action="store_true", help="start with the initial state (frame 0, t = 0)")
     ap.add_argument("--gap-arrows", type=float, help="K: draw the gaps c - q in the close-ups as arrows from the "
                                                      "sites, with a key arrow of the gap K h (instead of centroids)")
     ap.add_argument("--window-colors", help="C1,C2: colour each window's box and close-up frame instead of "
@@ -404,7 +405,7 @@ def main():
     if a.layout != "big" and (len(a.windows) > 1 or any(w[0] != "fixed" for w in a.windows)):
         sys.exit("two or moving windows need --layout big")
     if a.t0 is None:
-        a.t0 = a.frame_dt
+        a.t0 = 0.0 if a.include_start else a.frame_dt
     if (a.window or a.layout == "big") and a.gap_ref is None:
         a.gap_ref = 0.02
     size = tuple(int(v) for v in a.size.split("x"))
@@ -412,6 +413,8 @@ def main():
     for r in a.run:
         d, caption = r.split(":", 1)
         frames, alpha = G.frames_of(d)[a.stride - 1::a.stride], G.run_alpha(d)
+        if a.include_start:  # the initial state first (the same diagram for every run), at t = 0
+            frames = [os.path.join(d, "frame_0000.csv")] + frames
         centers = [window_centers(frames, alpha, w, a.zoom) for w in a.windows] if a.layout == "big" else []
         runs.append((frames, alpha, caption, centers))
     n = min(len(f) for f, _, _, _ in runs)

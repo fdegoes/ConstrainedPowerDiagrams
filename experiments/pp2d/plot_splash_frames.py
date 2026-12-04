@@ -2,7 +2,7 @@
 """Figure of the splash with a free surface: a grid with one column per run and one row per frame, each
 panel drawn as in the close-up video (render_cells.py --layout big): the cells coloured by their centroid
 gap / h on one linear scale, with close-ups of the free surface and of the bulk in the upper left (clear of
-the wall jet), where the sites are squares and the centroids dots at q + M (c - q). The view is cut at
+the wall jet), where the sites are dots and the gaps c - q arrows from them, M times longer. The view is cut at
 y = --ymax (the air above the fluid; the count of particles above it is printed). The figure has no
 colour bar and no labels on the close-ups: the scale and the gaps of the close-ups (printed) go in the
 caption.
@@ -46,12 +46,13 @@ def main():
     ap.add_argument("--magnify", type=float, default=20.0)
     ap.add_argument("--surface-x", type=float, default=-0.3)
     ap.add_argument("--ymax", type=float, default=0.65, help="top of the view")
-    ap.add_argument("--window-colors", default="#e8590c,#862e9c",
+    ap.add_argument("--window-colors", default="#e8590c,#1b5e20",
                     help="colours of the free-surface and bulk windows (box and close-up frame)")
     a = ap.parse_args()
     G.BOX[0] = (-0.5, -0.5, 1.0, 1.0)
     G.FREE_SURFACE[0] = True
     a.windows = [C.parse_window("surface:%g=free surface" % a.surface_x), C.parse_window("bulk=bulk")]
+    a.gap_arrows = 0.02  # the gaps as arrows from the sites, a.magnify times longer (no key: in the caption)
     runs = []
     for r in a.run:
         d, label = r.split(":", 1)

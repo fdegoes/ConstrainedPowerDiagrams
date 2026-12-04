@@ -118,11 +118,13 @@ Integrator::_CentroidResidual(
     const ShiftedDiagram& diagram,
     const std::vector<double>& sites,
     double& residual,
-    double& gap) const
+    double& gap,
+    double& meanGap) const
 {
     const int dim = _GetDimension();
     residual = 0.0;
     gap = 0.0;
+    meanGap = 0.0;
     for (size_t i = 0; i < _volumes.size(); ++i) {
         const double* c = diagram.GetCentroid(int(i));
         const double* q = &sites[size_t(dim) * i];
@@ -132,17 +134,22 @@ Integrator::_CentroidResidual(
         }
         residual += _volumes[i] * d2;
         gap = std::max(gap, std::sqrt(d2));
+        meanGap += std::sqrt(d2);
+    }
+    if (not _volumes.empty()) {
+        meanGap /= double(_volumes.size());
     }
 }
 
 void
-Integrator::_SetCentroidResidual(double residual, double gap, Result& res) const
+Integrator::_SetCentroidResidual(double residual, double gap, double meanGap, Result& res) const
 {
     FlowMeasures& m = res._measures;
     m._centroidResidual = residual;
     m._potential = GetPotential(m._quantization, residual);
     m._total = m._kinetic + m._potential + m._gravity;
     res._maxCentroidGap = gap;
+    res._meanCentroidGap = meanGap;
 }
 
 void
@@ -154,10 +161,15 @@ Integrator::_Finish(const ShiftedDiagram& diagram, const ParticleState& state, R
     res._cellVolumes = diagram.GetCells()._volumes;
     res._maxVolumeError = 0.0;
     res._maxCentroidGap = 0.0;
+    res._meanCentroidGap = 0.0;
     for (size_t i = 0; i < n; ++i) {
         res._maxVolumeError = std::max(res._maxVolumeError, std::fabs(res._cellVolumes[i] - _volumes[i]) / _volumes[i]);
-        res._maxCentroidGap = std::max(
-            res._maxCentroidGap, std::sqrt(ComputeDistance2(&state._positions[dim * i], &res._centroids[dim * i], dim)));
+        const double gap = std::sqrt(ComputeDistance2(&state._positions[dim * i], &res._centroids[dim * i], dim));
+        res._maxCentroidGap = std::max(res._maxCentroidGap, gap);
+        res._meanCentroidGap += gap;
+    }
+    if (n > 0) {
+        res._meanCentroidGap /= double(n);
     }
     res._measures = _Measure(diagram, state);
 }

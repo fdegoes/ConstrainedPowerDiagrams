@@ -160,6 +160,8 @@ add_library(pp_core STATIC
     src/core/shiftedDiagram.cpp
     src/core/sparseCholesky.h
     src/core/sparseCholesky.cpp
+    src/core/spdSolver.h
+    src/core/spdSolver.cpp
     src/core/tetrahedralize.h
     src/core/tetrahedralize.cpp
     src/core/triangulate2D.h
@@ -234,6 +236,9 @@ if(PP_BUILD_TESTS)
     add_executable(testFreeSurface tests/testFreeSurface.cpp)
     target_link_libraries(testFreeSurface PRIVATE pp_core)
 
+    add_executable(testPcg tests/testPcg.cpp)
+    target_link_libraries(testPcg PRIVATE pp_core)
+
     # exploragram's semi-discrete OT is the reference for the volume solve.
     add_executable(testDualSolvers tests/testDualSolvers.cpp)
     target_link_libraries(testDualSolvers PRIVATE pp_core geogram exploragram_ot)
@@ -258,6 +263,10 @@ if(PP_BUILD_TESTS)
 
     add_executable(runPP2D benchmarks/pp2d/runPP2D.cpp)
     target_link_libraries(runPP2D PRIVATE pp_core)
+
+    # The same driver; the dimension is that of the domain file (.line or .vol).
+    add_executable(runPP3D benchmarks/pp2d/runPP2D.cpp)
+    target_link_libraries(runPP3D PRIVATE pp_core)
 
     add_executable(introFigure benchmarks/figures/introFigure.cpp)
     target_link_libraries(introFigure PRIVATE pp_core)

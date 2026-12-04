@@ -189,14 +189,14 @@ SoftenedIntegrator::Step(ParticleState& state, double dt) const
         lambda[i] = l;
     }
     // The centroid residual of the diagram solved at the sites q^k, before the motion.
-    double residual = 0.0, gap = 0.0;
-    _CentroidResidual(res._solve._diagram, cur._positions, residual, gap);
+    double residual = 0.0, gap = 0.0, meanGap = 0.0;
+    _CentroidResidual(res._solve._diagram, cur._positions, residual, gap, meanGap);
     // The state at the start of the step, on the diagram solved for it.
     res._startMeasures = _MeasureStart(res._solve._diagram, cur, startVelocities, next._velocities);
     res._hasStartMeasures = true;
     _SetDiagram(next, generators, lambda);
     _Finish(res._solve._diagram, next, res);
-    _SetCentroidResidual(residual, gap, res);
+    _SetCentroidResidual(residual, gap, meanGap, res);
     res._converged = true;
     state = std::move(next);
     return res;

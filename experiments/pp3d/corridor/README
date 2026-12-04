@@ -1,0 +1,15 @@
+The 3D corridor of Power Particles (de Goes et al. 2015), copied from the 2015 code's
+data/3D/corridor (the original notes and pp3 commands are in README.2015).
+
+box.vol        the domain: the union of three boxes (<component> blocks) in the bounding box
+               [0, 45] x [0, 90] x [0, 30], gravity along -y: an upper corridor z in [20, 30], a lower
+               one z in [0, 5], both over the whole x range, and the connector x in [31.5, 45],
+               z in [5, 20] between them; volume 78975. The <wall> lines (the open faces between the
+               components) are not used by runPP3D.
+initial64k.pp  a cube of 40^3 = 64000 fluid particles of volume 0.25^3 in [0, 10]^2 x [20, 30] (the end
+               x < 10 of the upper corridor), at rest, and 59091 air particles, which runPP3D drops
+               (free surface).
+param.txt      dt 0.01 and gravity 9.8 of the 2015 run (viscosity and reseed are ignored with a warning;
+               cap_tol and cap_max_iters only apply without --fdiagram; run_pp3d.py replaces cfl).
+
+The 2015 run went to frame 2000 (t = 20). Runs: run_corridor.sh (run_pp3d.py --scene corridor).

@@ -310,7 +310,63 @@ sparse factorization (3 unknowns per particle) and about 40 ms the F solve it st
   unchanged (rms gap 0.0010 h for PP alpha = 8; 0.0097 h against 0.0096 h for GMa).
 - The cost numbers in Sec. 5.2 and 5.3 (6-12x, about 2x per run) predate this and must be updated.
 
-## 13. Open items
+## 13. PPa on the 2015 splash with a free surface (2026-12-02)
+
+Splash input of 2015 (`experiments/pp2d/splash/`: rect.line, initial_med.pp, 3687 particles, param.txt:
+dt = 0.01, gravity 9.8), `--free-surface` (cells clipped by the balls of radius sqrt(lambda), no air
+particles), sigma = 1, tolerance 1e-8.
+
+- With the 2015 CFL factor 1, PPa fails at every alpha >= 1 (damping failed): alpha = 1 at frames 148-164
+  (the frame varies between runs), 2 and 4 at 41, 8 at 59. alpha = 0.01 and 0.1 complete t = 2.
+- One change at a time at alpha = 4 (runs/ppa-fs-sweep, 100 frames): tolerance 1e-6 or 1e-4 and
+  `--retry 4` (down to dt = 6e-5) fail at frame 41 as the default; cfl 0.5 and 0.25 complete. The stall
+  is far above 1e-4, and the G_alpha solve is at the current sites, so a shorter retried step solves the
+  same problem. cfl 0.5 over 200 frames: alpha = 1, 2, 4 complete t = 2, alpha = 8 stops at t = 1.49.
+- These runs used `--gadiagram` without `--fdiagram`, i.e. every G_alpha solve started from u = 0 and an
+  F solve. The paper's PPa (Sec. 5.3, the 4-vortex runs) starts from the previous diagram
+  (`--fdiagram --gadiagram`, F start only as a fallback). `--gastart` only applies to GMa, so the
+  "F start" test of the stall changed nothing. The paper runs: `run_splash.py` (cfl 0.5 by default,
+  `pp` = `--fdiagram`, `ppa*` = `--fdiagram --gadiagram`), runs/splash-pp-cfl0.5.
+- Diagnosis of the stall (alpha = 1, cfl 1): the Levenberg damping drops to 1e-18 while the shift
+  residual decreases by about 0.1% per iteration (0.014 to 0.013). The gradient and Hessian match finite
+  differences, also on the free surface: off the converged state (weights scaled by 1.02) the
+  directional errors are 1e-12. The Reynolds boundary term vanishes on the circles as on the facets (the
+  air has power distance 0, the fluid cell |x - p|^2 - lambda = 0 on its circle). At the converged state,
+  some sites near the bottom wall show errors decreasing like t^0.6 (non-smooth); there a facet
+  (510-511) shrinks to 2e-4 and vanishes between solves. At the stall, two cells near the left wall
+  (1627, 1633) have generators equal to 6 digits and 15-16% volume errors. Not resolved further: the
+  smaller CFL step avoids these states.
+- Diagnostics added to runPP2D (uncommitted): `--fd-step`, `--check-directions` (with
+  `--check-derivatives`), `--watch-facet I,J` (with `--log`); with `--log`, DualSolver also prints the
+  three cells with the largest volume error at every iteration.
+- The 2015 order of PP (`pp-2015`, weights solved after the advection, 3 Newton iterations per step from
+  param.txt) completes t = 2 at cfl 0.5 with volume errors up to 7% in its first frames.
+- Paper configuration (`--fdiagram`): at cfl 1, alpha = 1 and 2 stall at frames 112, 113, alpha = 4 and 8
+  at frame 41 (runs/splash-pp-cfl1). At cfl 0.5, alpha = 1, 2, 4 complete t = 2 and alpha = 8 stalls at
+  t = 1.47; at cfl 0.25 alpha = 8 completes (runs/splash-pp-cfl0.5, runs/splash-pp-cfl0.25; table in
+  runs/splash-pp-summary.md, paper: flow.tex paragraph "Free surface", tab:flow-ppa-splash).
+- Results (gaps of the saved frames, in h): rms mean 0.0170 (PP) and 0.0117 / 0.0095 / 0.0073 for
+  alpha = 1 / 2 / 4 at cfl 0.5; 0.0122 (PP) and 0.0036 (alpha = 8) at cfl 0.25. All runs but alpha = 8
+  at cfl 0.25 reach their largest gap (0.26-0.29) at t = 0.02 (first steps from rest are not shortened by
+  the CFL bound). PPa keeps 10-17% more kinetic energy at the second maximum (t = 1.3); halving the CFL
+  factor lowers PP's from 0.313 to 0.276. Solve 194-218 ms per step against 63 ms for F (Mac, 5-6
+  concurrent runs), 7-8 Newton iterations against 3.3.
+
+## 13b. Reproducibility and the PP0 / PP8 pair (2026-12-03)
+
+- Identical runs differed from frame 1 (positions by 3e-13, 1.4h at t = 0.3): CHOLMOD's supernodal factorization
+  called Accelerate's BLAS, whose round-off varies run to run even single-threaded (VECLIB_MAXIMUM_THREADS=1 at
+  launch does not help). The rest is deterministic for a fixed thread count. Fix: `external/detblas/build.sh`
+  (CHOLMOD 5.4 on Eigen's BLAS and an Eigen dpotrf), `SUITESPARSE_DIR=external/detblas/install`; frames and
+  energy.csv now byte-identical; G_alpha solve 18% slower than with Accelerate (simplicial: 2.3x slower).
+- Reproducible reruns, t <= 2: cfl 0.5: PP, alpha = 1, 2 complete, alpha = 4 and 8 stall at t = 1.62 and 1.14;
+  cfl 0.25: PP and alpha = 1, 2, 4, 8 complete. The earlier "cfl 0.5 completes alpha <= 4" was one trajectory.
+- Paper pair (cfl 0.25, runs/splash-pp-cfl0.25-t10): alpha = 8 stalls at t = 8.04 (max iterations), alpha = 0
+  reaches t = 10; compared over t <= 8.04: rms gap 0.0191h / 0.0056h, largest per frame 0.079h / 0.023h (after
+  t = 0.1 at most 0.144h / 0.051h); dissipatable energy kept 77% / 90% at t = 1, 48% / 66% at t = 1.5; solve
+  54 / 122 ms per step, 3.4 / 6.0 Newton iterations, 11373 / 12708 steps (runs/splash-pp-cfl0.25-t8-timing).
+
+## 14. Open items
 
 1. Decide the alpha baseline (see section 6).
 2. Run GMa at kappa >= 50 across an alpha grid. Done in section 7 (kappa = 100 to 1e6).

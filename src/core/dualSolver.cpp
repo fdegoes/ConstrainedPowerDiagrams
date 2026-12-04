@@ -169,6 +169,7 @@ DualSolver::_Factorize(const JointDual& dual, const ShiftedDiagram& diagram, Res
     // The damped matrices N + mu D^2 share the pattern of N (its diagonal
     // is stored): one symbolic analysis per iteration.
     // N is made of (d + 1) x (d + 1) blocks, one per pair of neighbor sites.
+    _llt.SetKind(_params._linearSolver, _params._pcgTolerance, _params._pcgMaxIterations);
     _llt.SetBlockSize(dual.GetStride());
     _llt.analyzePattern(_N);
     _damped = _N;
@@ -300,7 +301,7 @@ DualSolver::_ComputeDampedStep(const JointDual& dual, const Vector& g, double mu
         return false;
     }
     p = _SolveFactorized(g);
-    return true;
+    return _llt.info() == Eigen::Success;  // a Pcg solve can fail
 }
 
 bool
@@ -586,6 +587,7 @@ DualSolver::Result
 DualSolver::_Solve(JointDual& dual, Vector& z, bool useLineSearch)
 {
     _useLineSearch = useLineSearch;
+    _llt.ResetIterations();
     Result res;
     res._previousBuilds = _buildOffset;
     if (not _Start(dual, z, res)) {
@@ -638,6 +640,7 @@ DualSolver::_Solve(JointDual& dual, Vector& z, bool useLineSearch)
             stepped = _ComputeStationarity(dual, g, stationarity);  // the damped steps alone use N
         }
         res._factorSeconds += _Seconds(t0);
+        res._pcgIterations = _llt.GetIterations();
         if (not stepped) {
             res._status = Status::FactorizationFailed;
             return res;
@@ -668,6 +671,7 @@ DualSolver::_Solve(JointDual& dual, Vector& z, bool useLineSearch)
         const bool ok = useLineSearch ? _TakeLineSearchStep(dual, g, dz, z, res)
                                       : _TakeDampedStep(dual, g, z, res);
         fineIncrease = res._value - before;
+        res._pcgIterations = _llt.GetIterations();
         if (not ok) {
             return res;
         }
@@ -754,6 +758,7 @@ JointSolver::Solve(
     Result best = res;
     Vector zBest = z;
     int iterations = res._iterations, builds = res._numBuilds, coarseSteps = res._coarseSteps;
+    int pcgIterations = res._pcgIterations;
     double buildSeconds = res._buildSeconds, hessianSeconds = res._hessianSeconds;
     double factorSeconds = res._factorSeconds;
     std::string warning = res._warning;
@@ -771,6 +776,7 @@ JointSolver::Solve(
         iterations += res._iterations;
         builds += res._numBuilds;
         coarseSteps += res._coarseSteps;
+        pcgIterations += res._pcgIterations;
         buildSeconds += res._buildSeconds;
         hessianSeconds += res._hessianSeconds;
         factorSeconds += res._factorSeconds;
@@ -792,6 +798,7 @@ JointSolver::Solve(
     best._iterations = iterations;
     best._coarseSteps = coarseSteps;
     best._numBuilds = builds;
+    best._pcgIterations = pcgIterations;
     best._buildSeconds = buildSeconds;
     best._hessianSeconds = hessianSeconds;
     best._factorSeconds = factorSeconds;

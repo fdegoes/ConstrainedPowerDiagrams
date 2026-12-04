@@ -1,0 +1,17 @@
+class SplashLevelSet : public pp::BoxLevelSet
+{
+public:
+    SplashLevelSet(const pp::Point& b, const pp::Point& t) 
+    : BoxLevelSet(b,t)
+    { }
+    
+    pp::FT eval(const pp::Point& p) const
+    {
+        pp::FT val = std::pow(p[0]-m_bot[0],4) + std::pow(p[1]-m_bot[1],4) + std::pow(p[2]-m_bot[2],4);
+        return val - 10e3;
+    }
+};
+
+./pp3 -r -d ../input/splash/box.vol -p ../input/splash/param.txt -o ../output/splashSmall -f 2 -i ../input/splash/initialSmall.pp -x 0 -n 600 -v 2
+./pp3 -r -d ../input/splash/box.vol -p ../input/splash/param.txt -o ../output/splashBig -f 2 -i ../input/splash/initialBig.pp -x 0 -n 600 -v 2
+

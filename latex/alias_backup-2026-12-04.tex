@@ -1,0 +1,111 @@
+% !TEX root = main.tex
+% alias.tex --- custom notation macros
+% Loaded by main.tex before any content file.
+
+% Domain
+\newcommand{\domain}{\Omega}            % domain in R^d
+
+% Power-diagram primitives
+\newcommand{\xx}{\mathbf{x}}                 % point / integration variable
+\newcommand{\gvec}{\mathbf{g}}               % gradient vector of the objective, (\gvec^\shift_i, g^\weight_i)_i
+\newcommand{\tol}{\tau}                    % tolerance of the termination test eq:results-termination
+\newcommand{\yy}{\mathbf{y}}                 % dual multiplier of the max-entropy feasibility program
+\newcommand{\qq}{\mathbf{q}}                 % site
+\newcommand{\dual}{\mathbf{p}}               % shifted / dual site
+\newcommand{\weight}{w}                      % weight
+\newcommand{\cell}{\mathcal{V}}              % cell
+\newcommand{\face}{\mathcal{A}}              % facet shared by two cells, \face_{ij}
+\newcommand{\branch}{\mathcal{B}}            % branch of a cut cell: the set of cells of one part of the dual graph without it, excluding the cut cell
+\newcommand{\blockset}{\mathcal{S}}          % blocks whose branch contains a cell, \blockset_i (found by Alg. alg:cut-cells)
+\newcommand{\volume}{\mathrm{vol}}           % volume operator, e.g. \volume(\cell_i)
+\newcommand{\cellvol}{V}  % volume of a cell, V (index added in text)
+\newcommand{\domainVol}{V_{\domain}}         % total domain volume
+\newcommand{\area}{A}                        % measure of a facet, \area_{ij}
+\newcommand{\centroid}{\mathbf{c}}           % cell centroid, \centroid_i
+\newcommand{\domainCentroid}{\centroid_{\domain}} % centroid of the domain
+\newcommand{\tcentroid}{\overline{\centroid}} % prescribed / target centroid, \tcentroid_i
+\newcommand{\lift}{\boldsymbol{\ell}}        % homogeneous lift (\tcentroid_i, 1), max-entropy feasibility
+\newcommand{\form}{\boldsymbol{\omega}}     % vector-valued 1-form on the dual graph, \form_{ij} = \kappa_{ij}(\dual_j - \dual_i); scalar part \omega_{ij}
+\newcommand{\shift}{\mathbf{u}}              % centroid multiplier ("shift"), \shift_i
+\newcommand{\bweight}{\overline{\weight}}  % reference weights of the softened volume constraints (sec 4.4), \bweight_i
+\newcommand{\combweight}{\lambda}            % combined dual weight of a shifted site, \combweight_i
+\newcommand{\mult}{\mathbf{z}}               % stacked per-site multiplier, \mult_i = (\shift_i, \weight_i)
+\newcommand{\translation}{\mathbf{t}}       % global translation mode of the shifts, \delta\shift_i = \translation
+
+% Potentials
+\newcommand{\energy}{\mathcal{E}}            % power-diagram energy (inner min), \energy(\qq,\weight)
+\newcommand{\dualenergy}{\mathcal{F}}        % dual objective of the volume-constrained problem, \dualenergy(\weight)
+\newcommand{\jointdual}{\mathcal{G}}         % dual objective of the joint volume+centroid problem, \jointdual(\shift,\weight)
+% The centroid-only dual is \jointdual with fixed weights (a remark of \S4.1); the appendices still use
+% this macro, which shows it as \jointdual with the weights as a subscript until they are rewritten.
+\newcommand{\centroiddual}{\mathcal{G}_{\weight}}  % \jointdual(\cdot, \weight) for fixed weights
+\newcommand{\distortion}{\mathcal{D}}         % distortion energy of the centroid slacks, \distortion(\slack) (appendix sec:appendix-distortion)
+\newcommand{\Id}{\mathrm{I}}                 % identity matrix (\Id_d for d x d)
+
+% Power distance from x to weighted site i:  \pdist{\xx}{i}
+\newcommand{\pdist}[2]{\norm{#1 \!-\! \qq_{#2}}^2 \!-\! \weight_{#2}}
+
+% Volume constraints
+\newcommand{\pvol}{\overline{V}}  % prescribed / target volume, \overline V (index added in text)
+\newcommand{\lag}{\mathcal{L}}               % Lagrangian
+
+% Lightly shaded box of the key equations (used as empheq's box=\keybox)
+\newcommand*{\keybox}[1]{\tikz[baseline=(keybox.base)] \node[fill=black!6, rounded corners=4pt, inner sep=\fboxsep] (keybox) {#1};}
+
+% Common shorthands
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\newcommand{\tr}{^{t}}                        % transpose, e.g. \shift_i\tr
+\newcommand{\ie}{i.e.\@\xspace}               % "i.e." with correct spacing (no comma)
+\newcommand{\eg}{e.g.\@\xspace}               % "e.g." with correct spacing (no comma)
+
+% Lagrangian flow (sec:flow)
+\newcommand{\vel}{\mathbf{v}}                % particle velocity, \vel_i
+\newcommand{\tstep}{\Delta t}                % time step
+\newcommand{\achievable}{\mathcal{C}}        % convex set of centroids achievable with volumes \pvol (fractional partitions)
+\newcommand{\homotheties}{\mathcal{N}}     % homothetic lifted weighted sites generating the same power diagram, \homotheties(\qq,\weight)
+\newcommand{\wlap}{\Delta}                  % negated volume Hessian (weight Laplacian), \wlap = -\nabla^2_{\weight\weight} \jointdual
+\newcommand{\hreg}{\eta}                   % Hessian regularization constant: diagonal term and distance clamp
+
+% Lifting of a power diagram (Background, shifted power diagrams)
+\newcommand{\height}{h}                      % lifted height of a weighted site, \height_i = \norm{\qq_i}^2 - \weight_i
+
+% Softened centroid constraints and variational time stepping
+\newcommand{\slack}{\mathbf{r}}              % centroid slack of the softened primal, \slack_i
+\newcommand{\vslack}{s}                % volume slack of the softened volumes, \vslack_i
+\newcommand{\resid}{\xi}                  % centroid residual of the volume-constrained diagram of the sites, bounds the softened residual (eq:regularized-distinct)
+\newcommand{\cpot}{\mathcal{U}}               % potential of the Lagrangian flows (sec:flow), \cpot_0, \cpot_\alpha, \cpot_\infty
+\newcommand{\pred}{\tilde{\qq}}             % predicted particle positions of a time step, used as \pred^{k+1}
+% Hand-drawn brace spanning the constraint rows of an alignat: \constraintbrace{half-height}{lowering}
+\newcommand{\constraintbrace}[2]{\smash{\raisebox{-#2}{$\left\{\vrule height #1 depth #1 width 0pt\right.$}}\,}
+\newcommand{\Cmat}{\mathrm{C}}               % constraint rows of the constrained integrator, \Cmat\,\shift = (\sum_i \pvol_i \shift_i\tr \dual^k_i, \sum_i \pvol_i \shift_i)
+\newcommand{\Nmat}{\mathrm{H}}               % regularized negated Hessian of \jointdual (Newton matrix, Alg. alg:hessian-reg), with site blocks \Nmat_{ii}
+
+% Cage deformations of power diagrams (appendix sec:appendix-distortion)
+\newcommand{\rest}[1]{\widehat{#1}}           % rest-state decoration, \rest{\centroid}_i, \rest{\domain}
+\newcommand{\conj}[1]{#1^{\ast}}             % convex conjugate, \conj{\distortion}
+\newcommand{\pheight}{\overline{\height}}    % heights predicted from the cage, \pheight_i
+\newcommand{\pflux}{\overline{\flux}}        % vector areas of the mapped boundary patches, \pflux_i
+\newcommand{\moment}{b}                      % boundary moment of a cell, \moment_i = \int x.n dA
+\newcommand{\pmoment}{\overline{\moment}}    % boundary moments of the mapped boundary patches, \pmoment_i
+\newcommand{\deform}{\phi}                   % cage map of the domain boundary, \deform_f on each boundary face f
+\newcommand{\Fmat}{\mathrm{F}}               % linear part of an affine map, \deform(\xx) = \Fmat\xx + \boldsymbol{\tau}
+\newcommand{\flux}{\mathbf{f}}               % boundary vector area of a cell, \flux_i = \sum_f \area_{if} \nrm_f
+\newcommand{\nrm}{\mathbf{n}}                % outward unit normal of a boundary face, \nrm_f
+\newcommand{\foot}{\mathbf{m}}               % orthogonal foot of a reference centroid on a boundary face, \foot_{if}
+
+% Range of sub-equations with the parent number once, e.g. \subeqrange{eq:flow-line-constraint-trans}{d} -> (38b--d);
+% the last letter is typed by hand
+\newcommand{\subeqrange}[2]{\hyperref[#1]{(\ref*{#1}--#2)}}
+
+% Software libraries, e.g. \lib{Eigen}
+\newcommand{\lib}[1]{\textsf{#1}}
+
+% Review notes, to remove before submission: revisions made (blue) and inconsistencies to check (red)
+\newcommand{\revnote}[1]{{\color{blue}[\textbf{Rev:} #1]}}
+\newcommand{\incnote}[1]{{\color{red}[\textbf{Check:} #1]}}
+\newcommand{\tbd}{{\color{red}\textbf{??}}}  % a number still to be measured
+
+% Converged or not, in the tables (colors of figures/nullspace-styles.tex)
+\newcommand{\cmark}{\textcolor{nsGreen}{\checkmark}}
+\newcommand{\xmark}{\textcolor{nsRed}{$\times$}}

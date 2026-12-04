@@ -5,7 +5,8 @@
 \section{Results}
 \label{sec:results}
 
-% TODO: opening of the section, written last.
+We evaluate our objectives on three tasks: the reconstruction of power diagrams from realizable volumes and centroids (\S\ref{sec:results-inverse}), the fitting of data that no power diagram realizes (\S\ref{sec:results-fitting}), and the sharpening of the centroids of Power Particles (\S\ref{sec:results-flows}).
+\revnote{Opening written on 2026-12-04.}
 
 \paragraph{Machine}
 All timings were measured on one virtual machine, a KVM guest with 15 logical CPUs of an AMD EPYC 7763 host, 111 GB of memory, and AlmaLinux 9.6 (Linux 5.14), unless stated otherwise.
@@ -146,7 +147,7 @@ Fig.~\ref{fig:convergence} shows the centroid residual at every iterate: our res
   \includegraphics[width=\columnwidth]{figures/convergence}
   \caption{%
     Centroid residual $\varepsilon_\shift$ of our termination rule \eqref{eq:results-termination} against the time, at every iterate of each method on the realizable cases of Table~\ref{tab:realizable}: the Voronoi data of \citet{Bourne2025Inverting, Bourne2026ConvexOrder} (top) and the cross-shaped example of \citet{Bourne2026ConvexOrder} (bottom).
-    Each of their methods runs until its own stopping rule fires or until the time cap of $30$ minutes.
+    Each of their methods runs until its own stopping rule fires or until the time cap of $30$ minutes, and the plots end at $20$\,s, where a triangle ($\blacktriangleright$) marks each curve that runs on: on the cross-shaped example, the subgradient method, Frank--Wolfe and SLSQP stop at $28$\,s, $58$\,s and $30$ minutes, at the levels of Table~\ref{tab:realizable}.
     The time axis is linear up to $1$\,ms and logarithmic above, so that every method starts at time $0$, on the Voronoi data from the start used in its own paper and on the cross-shaped example from the targets.
     Every iterate of their methods has the prescribed volumes, and ours has a volume error $\varepsilon_\weight$ of at most about twice $\varepsilon_\shift$.
     Our solver is written in C++, and theirs in Python with the C++ transport solver of pysdot, so the times also reflect the implementations, but no speedup would lower the levels at which their curves stall.
@@ -255,78 +256,70 @@ Larger values of $\alpha$ hardly improve it further, since the foam is not exact
   \label{fig:foam}
 \end{figure}
 
-\subsection{Incompressible Flows}
+\subsection{Application: Power Particles}
 \label{sec:results-flows}
+\label{sec:flow}
+\label{sec:flow-revisited}
+\label{sec:flow-gm}
+\label{sec:flow-sharpened}
+\label{sec:flow-penalty}
+\label{sec:flow-pp-softened}
+\label{sec:flow-discussion}
 
-\revnote{The GM-vs-softened sweep of 2026-11-30 (protocol $\varepsilon \!=\! C\,\tstep$, residual of the volume-constrained diagram) is superseded by the experiments of \S\ref{sec:flow-penalty} and \S\ref{sec:flow-pp-softened} (2026-12-01) and is commented out; backup results\_backup-2026-12-01.tex.}
-% We compare our integrator of \S\ref{sec:flow-penalty} with the one of \citet{Gallouet2018Lagrangian} on the four-vortex flow $\vel(\mathbf{x}) = U \bigl( \sin 2\pi x \, \sin 2\pi (y - \tfrac14),\ \cos 2\pi x \, \cos 2\pi (y - \tfrac14) \bigr)$ in the square $[-\tfrac12, \tfrac12]^2$, with $U \!=\! 0.1$, a steady solution of the Euler equations.
-% We sample it with $n \!=\! 5000$ particles of equal volume, of mean spacing $h \!=\! 1/\sqrt{n} \!\approx\! 0.014$, start from a centroidal power diagram and integrate up to $t \!=\! 1$.
-% We run both integrators with the time steps $\tstep \!\in\! \{0.01, 0.005, 0.0025, 0.001\}$ and the time scales $\varepsilon \!=\! C\,\tstep$ with $C \!\in\! \{1, 2, 3, 5, 10\}$, and ours with $\alpha \!\in\! \{0.5, 1, 2, 4, 8\}$ within the bound \eqref{eq:softened-time-step}, for $112$ runs in total.
-% For every run we measure the relative root-mean-square error of the particle velocities against the steady field, the kinetic energy, and the centroid residual $\sum_i \pvol_i \norm{\centroid_i - \qq_i}^2$ of the volume-constrained diagram, \ie the one that maximizes $\dualenergy$ at the particles.
-% This residual measures how far the particles are from being centroidal, and it is the same measure for both integrators.
-% The residual of the softened diagram that drives our integrator is lower still, but that diagram is not the one used by \citet{Gallouet2018Lagrangian}.
-% In every run, the volume error stays below the solver tolerance of $10^{-8}$.
-%
-% \paragraph{The time scale sets the flow}
-% Runs with the same $\varepsilon$ give the same results for different time steps: with $\varepsilon \!=\! 0.05$, for instance, $\tstep \!=\! 0.01$ and $0.005$ both give a velocity error of $0.25$ at $t \!=\! 1$, and largest residuals of $1.74$ and $1.73 \!\times\! 10^{-7}$.
-% Since every run satisfies \eqref{eq:softened-time-step}, the time step enters only through $\varepsilon \!=\! C\,\tstep$.
-% The velocity error decreases as $\varepsilon$ grows (Figure~\ref{fig:flow-gma}a), from above $1$ for $\varepsilon \!\leq\! 0.01$ to $0.11$ for $\varepsilon \!=\! 0.1$, while the stiffest runs gain kinetic energy, up to $5$ times its initial value at $\varepsilon \!=\! 0.001$, in line with the term $h^2/\varepsilon^2$ of the error bound of \citet{Gallouet2018Lagrangian}.
-% Keeping the particles close to their centroids with the potential of \citet{Gallouet2018Lagrangian} thus requires a small $\varepsilon$, which degrades the flow and, by \eqref{eq:softened-time-step}, restricts the time step.
-%
-% \paragraph{The stiffness $\alpha$ lowers the residual at a fixed flow}
-% At a fixed $\varepsilon \!\geq\! 0.025$, $\alpha$ changes the velocity error and the kinetic energy by less than $1\%$ (Figure~\ref{fig:flow-gma}a), and lowers the residual (Figure~\ref{fig:flow-gma}b).
-% In the stiffer runs, whose flow is already degraded, these changes reach a few percent, and for $\varepsilon \!\leq\! 0.0025$, where the kinetic energy grows, up to $30\%$.
-% The gain grows with $\varepsilon$.
-% With $\tstep \!=\! 0.01$ and $\varepsilon \!=\! 10\,\tstep$, $\alpha \!=\! 8$ lowers the mean residual over the run by $8.3$ times and its largest value by $4.7$ times, to a mean of $2.2 \!\times\! 10^{-8}$.
-% This is the mean residual of \citet{Gallouet2018Lagrangian} with the same time step and $\varepsilon \!=\! \tstep$ ($2.1 \!\times\! 10^{-8}$), whose velocity error at $t \!=\! 1$ is $1.16$, against $0.10$ for ours (Figure~\ref{fig:flow-gma}c).
-% For $\varepsilon \!\leq\! 0.01$, the gain is only $1.4$ to $2$ times, and from $\alpha \!=\! 4$ to $8$ the mean residual falls by only $1.1$ to $1.2$ times.
-% Hence, for a given time step, instead of stiffening the system with a small $\varepsilon$ to keep the particles near their centroids, we can keep the large $\varepsilon$ that the flow requires and raise $\alpha$.
-% The regularity of the cells, however, does not improve with $\alpha$ (Figure~\ref{fig:flow-gma-cells}).
-% With $\varepsilon \!=\! 10\,\tstep$, the largest normalized second moment of the cells at $t \!=\! 1$ is $0.286$ for \citet{Gallouet2018Lagrangian} and $0.280$ for ours, against $0.191$ with $\varepsilon \!=\! \tstep$, and the closest particles are $0.56h$ and $0.57h$ apart, against $0.76h$.
-% As discussed in \S\ref{sec:flow-discussion}, the regularity is set by $\varepsilon$, and $\alpha$ only brings the particles closer to the centroids of cells of the same shape.
-%
-% \paragraph{Choice of the parameters}
-% Besides the bound \eqref{eq:softened-time-step}, $\alpha$ is limited by the distinctness of the generators, estimated by \eqref{eq:regularized-practical}.
-% Over one step, the particles move away from their centroids by about $\tstep\,\norm{\vel_i}$, which gives the estimate $\alpha \!<\! \min_{i \neq j} \norm{\qq_i - \qq_j} / \bigl( \tstep\,(\norm{\vel_i} + \norm{\vel_j}) \bigr)$, about $h / (2 U \tstep)$, \ie $6.6$ for $\tstep \!=\! 0.01$.
-% This is the binding bound for $\varepsilon \!\geq\! 2\,\tstep$: $\alpha \!=\! 8$ exceeds it, and while it completed the runs with $C \!=\! 2$, $5$ and $10$, it stopped at $t \!=\! 0.96$ with $C \!=\! 3$, which is the only run of the $112$ that did not reach $t \!=\! 1$.
-% We therefore choose $\varepsilon \!=\! C\,h/U$ for the flow, the time step within \eqref{eq:softened-time-step}, and the largest $\alpha$ below both bounds.
-% Since the second bound grows as $1/\tstep$, halving the time step doubles the usable $\alpha$.
-% In our single-threaded runs, each step of our integrator costs $5$ to $10$ times one of \citet{Gallouet2018Lagrangian}, since its Newton solve has $d \!+\! 1$ unknowns per particle instead of one.
-%
-% \begin{figure*}[t]
-%   \centering
-%   \includegraphics[width=\textwidth]{figures/flow-gma}
-%   \caption{Four-vortex flow, $n \!=\! 5000$, $t \!\in\! [0, 1]$: the integrator of \citet{Gallouet2018Lagrangian} (GM) against ours, for $\tstep \!\in\! \{0.01, 0.005, 0.0025, 0.001\}$ and $\varepsilon \!=\! C\,\tstep$, $C \!\in\! \{1, 2, 3, 5, 10\}$.
-%   (a)~Velocity error at $t \!=\! 1$ against the steady field, for every run: the runs with the same $\varepsilon$ nearly coincide, whatever the time step and $\alpha$.
-%   (b)~Centroid residual of the volume-constrained diagram at the particles, averaged over the run (and over the runs with the same $\varepsilon$).
-%   (c)~The same residual over time, with $\tstep \!=\! 0.01$: ours with $\varepsilon \!=\! 10\,\tstep$ and $\alpha \!=\! 8$ has the residual of GM with $\varepsilon \!=\! \tstep$, and the flow of GM with $\varepsilon \!=\! 10\,\tstep$.}
-%   \label{fig:flow-gma}
-% \end{figure*}
-%
-% \begin{figure*}[t]
-%   \centering
-%   \includegraphics[width=\textwidth]{figures/flow-gma-cells}
-%   \caption{Cells at $t \!=\! 1$ of the three runs of Figure~\ref{fig:flow-gma}c in the window $[0, 0.2] \times [0.15, 0.35]$, filled by their normalized second moment, with the particles in black. The cells are as irregular with ours as with GM at the same $\varepsilon$: $\alpha$ lowers the centroid residual, while the regularity of the cells is set by $\varepsilon$.}
-%   \label{fig:flow-gma-cells}
-% \end{figure*}
-%
-% \incnote{Runs: experiments/pp2d/run\_gma\_dt\_eps.py (runs/gma-dt-eps), residual of the volume-constrained diagram with runPP2D --f-residual, figures by experiments/pp2d/plot\_gma\_figures.py; details in experiments/pp2d/PP\_GA\_REPORT.md, section 7. To add: Power Particles with the softened diagram, the band and radial four-vortex inputs, and the splash.}
-%
-% \revnote{The paragraph ``Choice of $\alpha$'' (the rule $\alpha \!=\! 0.028$) was superseded on 2026-11-30 by the sweep below and is commented out.}
-% % \paragraph{Choice of $\alpha$.}
-% % The penalty-based integrator keeps one stiffness $\alpha$ for the whole run.
-% % Two conditions bound it.
-% % The time step must satisfy \eqref{eq:softened-time-step}, which for $\tstep \!=\! 0.01$ allows $\alpha$ up to about $4 \cdot 10^4$, so it is not the binding one.
-% % The binding condition is the distinctness of the generators, estimated by \eqref{eq:regularized-practical} with the current centroid gaps $|\centroid_i \!-\! \qq_i|$.
-% % These gaps grow as the flow moves the particles away from their centroids, and the estimate falls with them: on the uniform four-vortex case it drops from about $2$ at step $20$ to $0.03$ at step $100$.
-% % A stiffness above the estimate stalls the Newton solve, as two generators approach each other.
-% % We therefore take $\alpha$ at $0.99$ times the estimate at the end of the run, $\alpha \!=\! 0.028$.
-% % With this value all three four-vortex examples run for $100$ steps, while the fixed values $0.1$, $0.5$ and $1$ fail at steps $100$, $70$ and $55$ on the uniform case.
-% % The estimate is not guaranteed, but it held in all of these runs.
-% % For longer runs it decreases further, so $\alpha$ has to be chosen for the final time; lowering $\alpha$ during a run would change the dynamics being integrated rather than its discretization.
-% % As $\alpha \!\to\! 0$ the scheme tends to the one of \citet{Gallouet2018Lagrangian}, so this choice keeps the comparison with it close to its limit.
+\revnote{New subsection (2026-12-04): Sec.~5 (flow.tex, previous version in flow\_v17.tex) and the former subsection ``Incompressible Flows'' (results\_backup-2026-12-04.tex) merged and shortened; the GM experiments, the $\alpha$ sweeps and the long-run table moved out (supplemental material).}
+Power Particles \cite{deGoes2015PowerParticles} discretizes an incompressible fluid into $n$ parcels, each one a cell $\cell_i$ of a power diagram with prescribed volume $\pvol_i$, represented by a particle $\qq_i$, a site of the diagram, with velocity $\vel_i$ and unit density.
+Each time step of length $\tstep$ maximizes $\dualenergy$ with the sites $\qq^k$, which gives a power diagram with the prescribed volumes whose generators are the sites, projects the velocities with the discrete divergence and gradient operators of this diagram to obtain divergence-free velocities $\smash{\vel^{k+1}}$, and finally moves each site to the centroid $\smash{\centroid^k_i}$ of its cell and advects it:
+\begin{equation}
+  \qq^{k+1}_i = \centroid^k_i + \tstep\,\vel^{k+1}_i .
+  \label{eq:flow-pp-step}
+\end{equation}
+The sites at the start of each step thus lie $\smash{\tstep\,\norm{\vel^k_i}}$ away from the centroids of the previous diagram, and nothing controls the gaps $\smash{\norm{\centroid_i - \qq_i}}$ of the diagram of the new sites.
+We replace the maximization of $\dualenergy$ with the one of $\jointdual_\alpha$ (\S\ref{sec:regularized-joint}) with both the sites and the prescribed centroids at the particles $\qq^k$, and keep every other part of the method, using the generators $\smash{\dual^k_i = \qq^k_i + \shift^k_i}$ of this diagram in the projection and its centroids in \eqref{eq:flow-pp-step}.
+By \eqref{eq:regularized-primal} with $\tcentroid \!=\! \qq$, this diagram minimizes the transport cost to the sites plus $\alpha$ times the centroid residual $\smash{\sum_i \pvol_i \norm{\centroid_i - \qq_i}^2}$, so its centroids lie closer to the sites, while its volumes are enforced to the same accuracy, since the weight gradient of $\jointdual_\alpha$ is the one of $\dualenergy$; $\alpha \!\to\! 0$ recovers the original method.
+We denote this variant by PP$_\alpha$, with PP$_0$ the original one, and set
+\begin{equation}
+  \alpha = c\,\frac{h}{\tstep\,U_0} ,
+  \label{eq:flow-pp-alpha}
+\end{equation}
+where $h \!=\! (\domainVol/n)^{1/d}$ is the mean spacing of the particles and $U_0$ their largest initial speed, since the gaps that the shifts absorb scale with $\tstep\,U_0 / h$.
+The maximization of $\jointdual_\alpha$ solves for $d \!+\! 1$ unknowns per particle instead of one, and every solve below starts from the diagram of the previous step and stops when the volume and centroid residuals are below $\tol \!=\! 10^{-4}$.
+We measure the centroid gaps on the diagram that each method computes and uses, in units of $h$, by their volume-weighted root mean square $\smash{\bigl( \sum_i \pvol_i \norm{\centroid^k_i - \qq^k_i}^2 / \sum_i \pvol_i \bigr)^{1/2}}$ and their largest value at each step.
 
-% TODO: compare the constrained (Sec. 5.2) and penalty-based (Sec. 5.3) integrators against Power Particles [deGoes2015PowerParticles] and the scheme of [Gallouet2018Lagrangian].
-% Metrics to report: energy drift over time, centroid--particle gap, volume error, divergence, Newton iterations per step, maximum stable time step, and sensitivity to alpha and epsilon.
+\paragraph{Four-vortex flow}
+\revnote{Runs and numbers: experiments/pp2d/PP\_GA\_REPORT.md (sections 10 and 11), the Linux runs of 2026-12-02 and data/ppa-long-runs-energy.tgz.}
+We first sample the steady four-vortex flow $\vel(\xx) = U \bigl( \sin 2\pi x \, \sin 2\pi (y - \tfrac14),\ \cos 2\pi x \, \cos 2\pi (y - \tfrac14) \bigr)$ in the square $[-\tfrac12, \tfrac12]^2$, with $U \!=\! 0.1$, by $n \!=\! 5000$ particles of equal volume in three initial layouts (uniform, in bands and radial), each starting from a centroidal power diagram ($h \!\approx\! 0.014$, $U_0 \!\approx\! 0.1$).
+Up to $t \!=\! 20$, about two revolutions of the vortex cores, with $\tstep \!=\! 0.01$ and $\alpha \!=\! 8$ ($c \!\approx\! 0.57$), PP$_8$ halves the root-mean-square gap on every layout, $0.0029h$ to $0.0035h$ on average over the steps against $0.0057h$ to $0.0072h$ for PP$_0$, and divides the largest gap by $2.5$ to $2.7$, $0.015h$ to $0.022h$ against $0.041h$ to $0.056h$ (Fig.~\ref{fig:flow-ppa-long-gaps}).
+Since both methods move the sites onto the centroids, they dissipate energy at a similar rate: at $t \!=\! 20$, the kinetic energy of the steady flow keeps $0.898$ to $0.922$ of its initial value with PP$_8$, against $0.925$ to $0.939$ with PP$_0$.
+Each solve of $\jointdual_8$ takes $2.1$ to $3.0$ Newton iterations and $152$ to $199$\,ms, against $1.1$ to $1.2$ iterations and $51$ to $61$\,ms for $\dualenergy$, so that a whole step costs $2.5$ to $2.8$ times more.
+The sharpened centroids instead pay off as a larger time step: up to $t \!=\! 1$, PP$_8$ with $\tstep \!=\! 0.03$ has root-mean-square and largest gaps of $0.0017h$ and $0.012h$, smaller than those of PP$_0$ with a six times smaller time step, $0.0035h$ and $0.032h$ with $\tstep \!=\! 0.005$, for about $9$\,s of solves ($33$ steps) against $25$\,s ($200$ steps).
+The stiffness is limited by the convergence of the maximization of $\jointdual_\alpha$: with $\tstep \!=\! 0.01$ and $0.02$, $c \!\approx\! 0.57$ completes the two revolutions, whereas every run with $c \!\geq\! 1.1$ stalls at $t \!\approx\! 2.1$.
+\incnote{Limits: one flow (three layouts), $n \!=\! 5000$; the larger-time-step comparison is up to $t \!=\! 1$ and averaged over the layouts (the $\tstep \!=\! 0.03$ run of PP$_8$ against $\tstep \!=\! 0.005$ of PP$_0$). Timings on Linux (CHOLMOD 3.0.14 with MKL), seven concurrent single-threaded runs on 15 cores.}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/flow-ppa-long-gaps}
+  \caption{Root-mean-square (top) and largest (bottom) centroid gap of the diagram of each step, in units of $h$, of Power Particles on the four-vortex flow up to $t \!=\! 20$ with $\tstep \!=\! 0.01$ ($2000$ steps), with the diagram of $\dualenergy$ (PP$_0$, dashed) and of $\jointdual_8$ (PP$_8$, solid), for the three layouts. The largest gap is averaged over windows of $50$ steps.}
+  \label{fig:flow-ppa-long-gaps}
+\end{figure}
+
+\paragraph{Free surface}
+With a free surface, the cells are clipped by balls \eqref{eq:flow-free-surface-cell} (\S\ref{sec:implementation}).
+As in the original examples, each frame of length $0.01$ is split into time steps no longer than $r / v_{\max}$ times a CFL factor, where $r$ is the radius of a ball of volume $\pvol_i$ and $v_{\max}$ the largest velocity component of the particles; we use the factor $0.25$.
+On the two-dimensional splash of \citet{deGoes2015PowerParticles}, a block of $n \!=\! 3687$ particles falling under gravity in the box $[-0.5, 1]^2$, PP$_8$ reduces the root-mean-square gap of the frames from $0.0191h$ to $0.0056h$ on average over $t \!\in\! [0, 8.04]$, and the largest gap from $0.079h$ to $0.023h$ (Fig.~\ref{fig:flow-ppa-splash-frames}), with the volumes at the tolerance $10^{-8}$.
+Here the smaller gaps also reduce the dissipation of the relaxation \eqref{eq:flow-pp-step}: of the energy that the fluid can lose, from its initial state to rest as a flat layer, PP$_8$ keeps $90\%$ at $t \!=\! 1$ and $66\%$ at $t \!=\! 1.5$, against $77\%$ and $48\%$ with PP$_0$.
+Its solves take $6.0$ Newton iterations and $122$\,ms per step, against $3.4$ and $54$\,ms, and at $t \!=\! 8.04$, with the fluid nearly at rest, the maximization of $\jointdual_8$ stalls.
+\incnote{Splash (2026-12-03, deterministic BLAS): runs/splash-pp-cfl0.25-t10, experiments/pp2d/run\_splash.py --cfl 0.25 --frames 1000; table and energy figure (now supplemental) by plot\_splash\_ppa.py --t-end 8.04; frames by plot\_splash\_frames.py --frame 47 --frame 344.}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/flow-ppa-splash-frames.png}  % PNG: the vector cell edges swamp the colours on screen
+  \caption{The splash with a free surface \eqref{eq:flow-free-surface-cell}, CFL factor $0.25$, with PP$_0$ (left) and PP$_8$ (right), at the frame of the splash and a frame near rest ($t \!=\! 0.96$ and $6.90$). The cells are coloured by their gap $\norm{\centroid_i - \qq_i}/h$, from $0$ (white) to $0.04h$ and above (darkest blue); under each panel, the root-mean-square and largest gap of its frame.}
+  \label{fig:flow-ppa-splash-frames}
+\end{figure}
+
+\paragraph{Three dimensions}
+\revnote{Placeholder (2026-12-04): the 3D drop and corridor are running on the Linux machine (experiments/pp3d/LINUX\_PP3D\_PROMPT.md); numbers, figure and video to fill in.}
+We run a drop of water, a ball falling into a pool in the unit cube with $104241$ particles in total, and the corridor of \citet{deGoes2015PowerParticles}, a block of $64000$ particles collapsing along a U-shaped corridor, both with the CFL factor $0.25$ and with PP$_0$ and PP$_8$ (Fig.~\tbd).
+PP$_8$ reduces the root-mean-square gap from $\tbd h$ to $\tbd h$ on the drop and from $\tbd h$ to $\tbd h$ on the corridor, keeps $\tbd$ and $\tbd$ of the energy that the fluid can lose at $t \!=\! \tbd$, against $\tbd$ and $\tbd$, and takes $\tbd$ and $\tbd$ times longer per step.
 
 \end{document}

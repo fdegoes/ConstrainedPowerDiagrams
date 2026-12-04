@@ -1,8 +1,10 @@
 #include "core/powerParticlesIntegrator.h"
 #include "core/domain.h"
+#include "core/powerCells.h"
 #include "core/shiftedDiagram.h"
 #include "core/softenedIntegrator.h"
 #include "core/sparseCholesky.h"
+#include "core/spdSolver.h"
 
 #include <Eigen/Dense>
 #include <Eigen/SparseCore>
@@ -45,13 +47,27 @@ _BallRadius(double V, int dim)
     return dim == 2 ? std::sqrt(V / M_PI) : std::cbrt(3.0 * V / (4.0 * M_PI));
 }
 
-// Solves the SPD system A x = b (lower triangle read); false if A is not
-// positive definite.
+// Solves the SPD system A x = b (lower triangle read) with sparse Cholesky, or
+// with conjugate gradients to the relative residual 1e-10 (kind Pcg; Cholesky
+// if they do not get there); false if A is not positive definite.
 bool
-_SolveSPD(int n, const Triplets& entries, const Eigen::VectorXd& b, Eigen::VectorXd& x)
+_SolveSPD(int n, const Triplets& entries, const Eigen::VectorXd& b, Eigen::VectorXd& x,
+          SpdSolver::Kind kind = SpdSolver::Kind::Cholesky)
 {
     Eigen::SparseMatrix<double> A(n, n);
     A.setFromTriplets(entries.begin(), entries.end());
+    if (kind == SpdSolver::Kind::Pcg) {
+        SpdSolver pcg;
+        pcg.SetKind(SpdSolver::Kind::Pcg, 1e-10, 10000);
+        pcg.compute(A);
+        if (pcg.info() == Eigen::Success) {
+            x = pcg.solve(b);
+            const double r = (A.selfadjointView<Eigen::Lower>() * x - b).norm();
+            if (pcg.info() == Eigen::Success and x.allFinite() and r <= 1e-10 * b.norm()) {
+                return true;
+            }
+        }
+    }
     SparseCholesky llt;
     llt.compute(A);
     if (llt.info() != Eigen::Success) {
@@ -223,7 +239,7 @@ PowerParticlesIntegrator::_ApplyPressure(const ShiftedDiagram& diagram, Particle
         b[i] = -divergence[i];
     }
     Eigen::VectorXd p;
-    if (not _SolveSPD(n, L, b, p)) {
+    if (not _SolveSPD(n, L, b, p, _params._solver._linearSolver)) {
         res._error = "The pressure Laplacian is not positive definite.";
         return false;
     }
@@ -395,7 +411,7 @@ PowerParticlesIntegrator::_SolveWeights(ParticleState& state, ShiftedDiagram& di
             H.emplace_back(i, i, diag[i]);
         }
         Eigen::VectorXd x;
-        if (not _SolveSPD(n, H, rhs, x)) {
+        if (not _SolveSPD(n, H, rhs, x, _params._solver._linearSolver)) {
             res._error = "The weight Hessian is not positive definite.";
             return false;
         }
@@ -482,6 +498,49 @@ PowerParticlesIntegrator::_SolveGaDiagram(ParticleState& state, ShiftedDiagram& 
     return true;
 }
 
+bool
+PowerParticlesIntegrator::_SolveFDiagram(ParticleState& next, ShiftedDiagram& diagram, Result& res) const
+{
+    // The maximizer of F at the sites, no shifts, warm-started from the power weights lambda = w + |u|^2
+    // of the state; from zero weights if that fails.
+    std::vector<double> p, lambda;
+    _GetDiagram(next, p, lambda);
+    VolumeSolver solver(_params._solver);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        next._weights = attempt == 0 ? lambda : std::vector<double>();
+        res._solve = solver.Solve(_domain, next._positions, _volumes, next._weights);
+        res._iterations += res._solve._iterations;
+        if (res._solve.HasConverged() or
+            (_options._acceptCapped and res._solve._status == DualSolver::Status::MaxIterations)) {
+            break;
+        }
+    }
+    res._status = DualSolver::GetStatusString(res._solve._status);
+    const bool capped = _options._acceptCapped and res._solve._status == DualSolver::Status::MaxIterations;
+    if (not res._solve.HasConverged() and not capped) {
+        res._error = res._solve._error;
+        return false;
+    }
+    next._shifts.assign(next._positions.size(), 0.0);
+    diagram = res._solve._diagram;
+    return true;
+}
+
+bool
+PowerParticlesIntegrator::_ResetDiagram(ParticleState& next, ShiftedDiagram& diagram, Result& res) const
+{
+    next._shifts.assign(next._positions.size(), 0.0);
+    next._weights = GetDefaultWeights(_domain, _volumes);
+    if (not _Build(next._positions, next._weights, diagram, res._error)) {
+        return false;
+    }
+    if (diagram.GetNumEmptyCells() > 0) {
+        res._error = "The reset diagram of the particles has empty cells.";
+        return false;
+    }
+    return true;
+}
+
 Integrator::Result
 PowerParticlesIntegrator::Step(ParticleState& state, double dt) const
 {
@@ -491,36 +550,33 @@ PowerParticlesIntegrator::Step(ParticleState& state, double dt) const
         return res;
     }
     ShiftedDiagram diagram;
+    std::string fallbackStatus;  // with _fallback: why the step's diagram is not the intended one
     const auto solveStart = std::chrono::steady_clock::now();
-    if (_options._gaDiagram) {
-        // The diagram of the step: the maximizer of G_alpha at the sites, with its shifts.
-        if (not _SolveGaDiagram(next, diagram, res)) {
-            return res;
-        }
-    } else if (_options._fDiagram) {
-        // The diagram of the step: the maximizer of F at the sites, no shifts, warm-started from the
-        // power weights lambda = w + |u|^2 of the state; from zero weights if that fails.
-        std::vector<double> p, lambda;
-        _GetDiagram(next, p, lambda);
-        VolumeSolver solver(_params._solver);
+    if (_options._gaDiagram or _options._fDiagram) {
+        // The diagram of the step: the maximizer of G_alpha at the sites, with its shifts, or of F (no
+        // shifts). With _fallback, a failed G_alpha solve falls back to F, and a failed F solve to the
+        // reset diagram (no solve).
         res._iterations = 0;
-        for (int attempt = 0; attempt < 2; ++attempt) {
-            next._weights = attempt == 0 ? lambda : std::vector<double>();
-            res._solve = solver.Solve(_domain, next._positions, _volumes, next._weights);
-            res._iterations += res._solve._iterations;
-            if (res._solve.HasConverged() or
-                (_options._acceptCapped and res._solve._status == DualSolver::Status::MaxIterations)) {
-                break;
-            }
+        bool ok = _options._gaDiagram ? _SolveGaDiagram(next, diagram, res) : _SolveFDiagram(next, diagram, res);
+        std::string failed;
+        if (not ok and _options._fallback and _options._gaDiagram) {
+            failed = "G_alpha: " + res._status + " (" + res._error + ")";
+            res._fallback = 1;
+            res._error.clear();
+            ok = _SolveFDiagram(next, diagram, res);
         }
-        res._status = DualSolver::GetStatusString(res._solve._status);
-        const bool capped = _options._acceptCapped and res._solve._status == DualSolver::Status::MaxIterations;
-        if (not res._solve.HasConverged() and not capped) {
-            res._error = res._solve._error;
+        if (not ok and _options._fallback) {
+            failed += (failed.empty() ? "" : "; ") + std::string("F: ") + res._status + " (" + res._error + ")";
+            res._fallback = 2;
+            res._error.clear();
+            ok = _ResetDiagram(next, diagram, res);
+        }
+        if (not ok) {
             return res;
         }
-        next._shifts.assign(next._positions.size(), 0.0);
-        diagram = res._solve._diagram;
+        if (res._fallback > 0) {
+            fallbackStatus = failed + (res._fallback == 1 ? "; F used" : "; reset diagram used");
+        }
     } else {
         // The diagram of the step: the sites with their weights, no shifts (the
         // power weights w + |u|^2 of the state).
@@ -538,8 +594,8 @@ PowerParticlesIntegrator::Step(ParticleState& state, double dt) const
     }
     res._diagramSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - solveStart).count();
     // The residual of the step's diagram at its sites q^k, before the pressure and the advection.
-    double residual = 0.0, gap = 0.0;
-    _CentroidResidual(diagram, next._positions, residual, gap);
+    double residual = 0.0, gap = 0.0, meanGap = 0.0;
+    _CentroidResidual(diagram, next._positions, residual, gap, meanGap);
     _ApplyGravity(next._velocities, dt);
     if (not _ApplyPressure(diagram, next, dt, res)) {
         return res;
@@ -553,11 +609,11 @@ PowerParticlesIntegrator::Step(ParticleState& state, double dt) const
         return res;
     }
     _Finish(diagram, next, res);
-    _SetCentroidResidual(residual, gap, res);
+    _SetCentroidResidual(residual, gap, meanGap, res);
     // Converged when the volumes are within the 2015 tolerance (or, with
     // tolerance 0, when the fixed number of Newton steps was done).
     res._converged = true;
-    res._status = "Converged";
+    res._status = res._fallback > 0 ? fallbackStatus : std::string("Converged");
     state = std::move(next);
     return res;
 }

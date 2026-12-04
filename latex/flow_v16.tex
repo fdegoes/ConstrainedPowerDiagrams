@@ -1,0 +1,197 @@
+% !TEX root = main.tex
+\documentclass[main.tex]{subfiles}
+\begin{document}
+
+\section{Semi-discrete Lagrangian Flows}
+\label{sec:flow}
+
+\revnote{Section rewritten on 2026-12-03 (outline in latex/sec5\_outline\_2026-12-03.md): Power Particles and \citet{Gallouet2018Lagrangian} with the diagram of $\jointdual_\alpha$ in place of the one of $\dualenergy$; the experiments moved to \S\ref{sec:results-flows}. The previous version is kept in flow\_v15.tex.}
+Power Particles \cite{deGoes2015PowerParticles} discretizes incompressible flows as moving power diagrams with prescribed volumes, and \citet{Gallouet2018Lagrangian} derived a variational counterpart of this discretization.
+At every time step, both methods compute the power diagram of the particles with the prescribed volumes and use the centroids of its cells: Power Particles moves the particles onto these centroids, while \citet{Gallouet2018Lagrangian} pull the particles towards them.
+The particles thus remain close to the centroids of their cells, but neither method controls how close.
+In this section, we show that replacing the volume-constrained diagram with the one of the softened centroid constraints of \S\ref{sec:regularized-joint}, with the prescribed centroids at the particles, sharpens the centroids of the cells about the particles, while every other part of both methods is kept.
+We first review both methods (\S\ref{sec:flow-revisited}), then introduce the sharpened centroids into each of them (\S\ref{sec:flow-sharpened}), and finally discuss their cost and extensions (\S\ref{sec:flow-discussion}).
+We report experiments with both methods in \S\ref{sec:results-flows}.
+
+\subsection{Power Particles Revisited}
+\label{sec:flow-revisited}
+\label{sec:flow-gm}
+
+Following Power Particles \cite{deGoes2015PowerParticles}, we discretize the fluid into $n$ parcels, each one described by a cell $\cell_i$ of a power diagram with prescribed volume $\pvol_i$.
+For simplicity, we assume a uniform fluid density of one so that each parcel has mass $\pvol_i$, and we represent each parcel by a particle $\qq_i$, which is a site of the power diagram, with velocity $\vel_i$.
+To integrate in time, we denote the time increment by $\tstep$, and use a superscript to indicate a time step, \eg $\smash{\qq^k}$ refers to the particle positions at time $\smash{k\tstep}$.
+
+\paragraph{Power Particles}
+Each time step of Power Particles consists of three stages, which we describe with the centroid fraction $\sigma \!=\! 1$ of the original method.
+First, it maximizes $\dualenergy$ with the sites $\qq^k$ and the prescribed volumes, which gives a power diagram whose generators are the sites.
+Second, it projects the velocities with the discrete divergence and gradient operators of this diagram, which divide the area of each facet by the distance between the generators of its two cells, and obtains the divergence-free velocities $\smash{\vel^{k+1}}$.
+Third, it moves each site to the centroid $\smash{\centroid^k_i}$ of its cell, \ie performs one Lloyd step, and advects it:
+\begin{equation}
+  \qq^{k+1}_i = \centroid^k_i + \tstep\,\vel^{k+1}_i .
+  \label{eq:flow-pp-step}
+\end{equation}
+The Lloyd step regularizes the cells, and carries the velocity of each parcel unchanged to its new position.
+
+\paragraph{Variational Power Particles}
+\citet{Gallouet2018Lagrangian} measure how far the particles are from an admissible arrangement by the potential
+\begin{equation}
+  \cpot_0(\qq) = \max_{\weight} \dualenergy(\weight) ,
+  \label{eq:flow-gm-potential}
+\end{equation}
+\ie the transport cost from the particles $\qq$ to the partition of $\domain$ into cells with the prescribed volumes $\pvol$, which is the power diagram of the sites $\qq$ that maximizes \eqref{eq:volume-dual}.
+By \eqref{eq:regularized-decomposition} with $\alpha \!=\! 0$ and $\tcentroid \!=\! \qq$, this cost is the quantization error of the cells about their centroids $\centroid$ plus the centroid residual $\smash{\sum_i \pvol_i \norm{\centroid_i - \qq_i}^2}$.
+The motion of the particles is then governed by the Lagrangian
+\begin{equation}
+  \lag(\qq, \dot\qq) = \sum\nolimits_i \pvol_i \norm{\dot\qq_i}^2 - \frac{1}{\varepsilon^2}\,\cpot_0(\qq),
+  \label{eq:flow-lagrangian}
+\end{equation}
+where $\dot\qq$ indicates the velocity at each particle, and $1/\varepsilon^2$ is a stiffness; up to a constant factor, this is the Lagrangian of \citet{Gallouet2018Lagrangian} with the same $\varepsilon$.
+Since the kinetic term has the units of $\cpot_0$ divided by a squared time, $\varepsilon$ is a time: the time scale on which the potential restores the arrangement of the particles.
+Following \citet{Brenier2000Coulomb}, the potential thus relaxes the incompressibility of the flow into a stiff restoring force, much as the squared Mach number does in a weakly compressible fluid, and the Euler equations are only recovered as $\varepsilon \!\to\! 0$.
+By \eqref{eq:centroid-gradient}, the gradient of the potential is $\smash{\partial_{\qq_i} \cpot_0 = 2\,\pvol_i\,(\qq_i - \centroid_i)}$, so the force of \eqref{eq:flow-lagrangian} pulls each particle towards the same centroid as the Lloyd step of Power Particles, while the weights keep the volumes exact.
+The two methods differ in where the centroid residual goes: Power Particles removes it from the positions and leaves the velocities unchanged, whereas \citet{Gallouet2018Lagrangian} turn it into a force on the velocities, which takes the role of the pressure force, so that their velocities need not be projected.
+They integrate the resulting equations with the symplectic Euler scheme, which updates the velocities with the force at the current particles and then moves the particles with the new velocities.
+Its positions are those of the Störmer--Verlet scheme with the velocities at the half steps, so it is variational, symplectic and time-reversible \cite{Hairer2006GNI}, and each step costs one maximization of $\dualenergy$.
+The Hessian of $\cpot_0$ is bounded by $\smash{2\,\mathrm{diag}(\pvol)}$, so the oscillatory modes of the system have frequencies of at most $1/\varepsilon$, and the scheme is stable for $\tstep \!<\! 2\,\varepsilon$.
+
+\paragraph{The centroid residual}
+Neither method controls the distance between the particles and the centroids of their cells.
+In Power Particles, by \eqref{eq:flow-pp-step}, the sites at the start of each step lie $\smash{\tstep\,\vel^k_i}$ away from the centroids of the previous diagram, so the diagram of the new sites has centroid gaps $\smash{\norm{\centroid_i - \qq_i}}$ of the order of $\tstep\,\norm{\vel_i}$.
+In the scheme of \citet{Gallouet2018Lagrangian}, a single parameter scales both terms of the potential, so a smaller centroid residual requires a smaller $\varepsilon$, which also amplifies the quantization error.
+The potential then absorbs more of the kinetic energy of the flow, and the bound on the time step tightens.
+Indeed, \citet[Theorem~1.4]{Gallouet2018Lagrangian} bound the squared velocity error of their scheme by $\smash{\varepsilon^2 + h + h^2/\varepsilon^2 + \tstep/\varepsilon^2}$, up to a constant depending on the flow, assuming $\tstep \!\leq\! \varepsilon$ and $h \!\leq\! \varepsilon$, where $h$ is the mean spacing of the particles: at a fixed resolution, a stiffer potential increases the term $h^2/\varepsilon^2$.
+
+\subsection{Sharpened Centroids}
+\label{sec:flow-sharpened}
+\label{sec:flow-penalty}
+\label{sec:flow-pp-softened}
+
+We now replace, in both methods, the maximization of $\dualenergy$ with the maximization of $\jointdual_\alpha$ (\S\ref{sec:regularized-joint}) with both the sites and the prescribed centroids at the particles $\qq^k$, and keep every other part of each method.
+The resulting power diagram has the generators $\smash{\dual^k_i = \qq^k_i + \shift^k_i}$, and by \eqref{eq:regularized-gradient-shift} the optimal shifts are $\smash{\shift_i = \alpha\,(\qq_i - \centroid_i)}$.
+By \eqref{eq:regularized-primal} with $\tcentroid \!=\! \qq$, this diagram minimizes the transport cost to the sites plus $\alpha$ times the centroid residual, so $\alpha$ sets how close its centroids are to the sites: $\alpha \!\to\! 0$ recovers the volume-constrained diagram, and as $\alpha$ grows, the generators move away from the sites so that the centroids approach them.
+Since the weight gradient of $\jointdual_\alpha$ is the one of $\dualenergy$, solving both problems to the same tolerance enforces the prescribed volumes to the same accuracy.
+We denote by PP$_\alpha$ and GM$_\alpha$ Power Particles and the scheme of \citet{Gallouet2018Lagrangian} with this diagram, with PP$_0$ and GM$_0$ the original methods.
+In our experiments (\S\ref{sec:results-flows}), the sharpened centroids reduce the root-mean-square centroid gap of Power Particles by $40$ to $70\%$ over long runs, and GM$_4$ reaches the gaps of GM$_0$ with a sixty-four times stiffer potential.
+
+\paragraph{Power Particles}
+PP$_\alpha$ keeps the three stages of Power Particles, and uses the generators and the centroids of the diagram of $\jointdual_\alpha$ in the projection and in \eqref{eq:flow-pp-step}, respectively.
+The shifts absorb part of the gaps $\tstep\,\norm{\vel_i}$ that the advection creates, so the centroids lie closer to the sites, and the Lloyd step in \eqref{eq:flow-pp-step} moves them less.
+Like Power Particles, PP$_\alpha$ is not variational and dissipates energy, and in our experiments its kinetic energy stays close to the one of PP$_0$.
+
+\paragraph{Variational Power Particles}
+For GM$_\alpha$, we replace the potential \eqref{eq:flow-gm-potential} with
+\begin{equation}
+  \cpot_\alpha(\qq) = \max_{\shift, \weight} \jointdual_\alpha(\shift, \weight) .
+  \label{eq:flow-softened-potential}
+\end{equation}
+Since $\jointdual_\alpha$ admits a unique maximizer for any targets, this potential is defined for any distinct particles, and the Lagrangian \eqref{eq:flow-lagrangian} with $\cpot_\alpha$ in place of $\cpot_0$ remains unconstrained.
+By \eqref{eq:regularized-decomposition} with $\tcentroid \!=\! \qq$, $\cpot_\alpha$ is the quantization error of the cells about their centroids plus the centroid residual $\smash{(1 + \alpha) \sum_i \pvol_i \norm{\centroid_i - \qq_i}^2}$.
+Hence, while $1/\varepsilon^2$ scales both terms, $\alpha$ scales the centroid residual alone.
+The gradient of the potential relative to each particle is
+\begin{equation}
+  \partial_{\qq_i} \cpot_\alpha
+  = 2\,(1 + \alpha)\,\pvol_i\,(\qq_i - \centroid_i)
+  = 2\,\Bigl( 1 + \frac{1}{\alpha} \Bigr)\, \pvol_i\,\shift_i ,
+  \label{eq:softened-site-gradient}
+\end{equation}
+\ie the force of \citet{Gallouet2018Lagrangian} amplified by $1 \!+\! \alpha$, evaluated at the centroids of the diagram of $\jointdual_\alpha$.
+The symplectic Euler scheme then becomes a velocity update followed by a position update:
+\begin{subequations}
+  \label{eq:flow-softened-step}
+  \begin{empheq}[left={\empheqlbrace\,}]{align}
+    \vel^{k+1}_i &= \vel^k_i + (1 + \alpha)\, \frac{\tstep}{\varepsilon^2} \bigl( \centroid^k_i - \qq^k_i \bigr) , \label{eq:flow-softened-step-vel}
+    \\[1mm]
+    \qq^{k+1}_i &= \qq^k_i + \tstep\, \vel^{k+1}_i , \label{eq:flow-softened-step-pos}
+  \end{empheq}
+\end{subequations}
+where $\centroid^k$ are the centroids of the diagram of $\jointdual_\alpha$ at $\qq^k$.
+The scheme is the one of \citet{Gallouet2018Lagrangian} with a different potential, so it is likewise variational, symplectic and time-reversible, and it keeps the volumes exact at every step, as long as the generators remain distinct \eqref{eq:regularized-distinct}.
+Algorithm~\ref{alg:flow-penalty} describes the pseudocode for a time step of GM$_\alpha$.
+We initialize the simulation from a centroidal power diagram, so that the initial shifts and the force \eqref{eq:softened-site-gradient} vanish.
+Within each time step, we maximize $\jointdual_\alpha$ by Newton's method (Algorithm~\ref{alg:newton}), starting from zero shifts and from the weights that maximize $\dualenergy$ for the sites $\qq^k$, warm-started from the shifted weights $\combweight^k$ of the previous step.
+
+To bound the time step, we express the new potential in terms of $\cpot_0$.
+Writing the multipliers in terms of the generators $\dual$ and their power weights $\combweight$ of \eqref{eq:shifted-site}, with the targets at the particles, the constraint term $\smash{\sum_i \pvol_i \weight_i}$ of \eqref{eq:joint-dual} becomes $\smash{\sum_i \pvol_i (\combweight_i - \norm{\dual_i - \qq_i}^2)}$, so that
+\begin{equation}
+  \jointdual(\shift, \weight) = \energy(\dual, \combweight) + \sum\nolimits_i \pvol_i\,\combweight_i - \sum\nolimits_i \pvol_i \norm{\dual_i - \qq_i}^2 ,
+  \label{eq:flow-joint-dual-generators}
+\end{equation}
+\ie the volume dual \eqref{eq:volume-dual} of the generators minus their squared distance to the particles, and the softening \eqref{eq:regularized-dual} subtracts $1/\alpha$ times the same sum, since $\smash{\shift_i = \dual_i - \qq_i}$.
+\revnote{The identity was moved here from \S\ref{sec:regularized-joint}, where it is commented out (2026-12-03).}
+Maximizing over the power weights first turns the volume dual into $\cpot_0(\dual)$, so that
+\begin{equation}
+  \cpot_\alpha(\qq) = \max_{\dual} \; \cpot_0(\dual) - \Bigl( 1 + \frac{1}{\alpha} \Bigr) \sum\nolimits_i \pvol_i \norm{\dual_i - \qq_i}^2 ,
+  \label{eq:flow-sup-convolution}
+\end{equation}
+\ie $\cpot_\alpha$ is the sup-convolution of $\cpot_0$ with a quadratic of strength $1 \!+\! 1/\alpha$, evaluated at the generators.
+The squared distance to the measure-preserving maps is $1$-semi-concave \citep[Prop.~5.2]{Gallouet2018Lagrangian}, \ie $\smash{h(\dual) = \cpot_0(\dual) - \sum_i \pvol_i \norm{\dual_i}^2}$ is concave.
+With $\smash{b = 1 \!+\! 1/\alpha}$, completing the square in \eqref{eq:flow-sup-convolution} gives
+\begin{equation}
+  \cpot_\alpha(\qq) = M\bigl( (1 \!+\! \alpha)\,\qq \bigr) + (1 + \alpha) \sum\nolimits_i \pvol_i \norm{\qq_i}^2 ,
+  \quad
+  M(\mathbf{z}) = \max_{\dual} \; h(\dual) - \frac{1}{\alpha} \sum\nolimits_i \pvol_i \norm{\dual_i - \mathbf{z}_i}^2 ,
+  \label{eq:flow-moreau-envelope}
+\end{equation}
+where $M$ is the concave Moreau envelope of $h$, whose Hessian lies between $\smash{-(2/\alpha)\,\mathrm{diag}(\pvol)}$ and zero.
+Hence the Hessian of $\cpot_\alpha$ lies between $\smash{-2\,b\,\mathrm{diag}(\pvol)}$ and $\smash{2\,(1 \!+\! \alpha)\,\mathrm{diag}(\pvol)}$, for any configuration and number of particles.
+\incnote{Derivation (2026-11-28): with $c = 1 + 1/\alpha$, $\norm{\dual}^2 - c \norm{\dual - \qq}^2 = -(c - 1) \norm{\dual - \tfrac{c}{c - 1}\qq}^2 + \tfrac{c}{c - 1} \norm{\qq}^2$ (all norms $\pvol$-weighted), $c/(c - 1) = 1 + \alpha$, $c - 1 = 1/\alpha$; the Hessian of $\cpot_\alpha$ is $(1 + \alpha)^2$ times that of $M$ plus $2 (1 + \alpha)$, and the Moreau envelope of a concave function with weight $1/\alpha$ has its Hessian in $[-2/\alpha, 0]$. By the envelope theorem the gradient is $2 b \pvol_i (\dual_i - \qq_i) = 2 b \pvol_i \shift_i$, as in \eqref{eq:softened-site-gradient}.}
+The oscillatory modes of GM$_\alpha$ thus have frequencies of at most $\smash{\sqrt{1 + \alpha}/\varepsilon}$, and since the Störmer--Verlet scheme is stable for frequencies below $2/\tstep$, the update \eqref{eq:flow-softened-step} is stable for
+\begin{equation}
+  \tstep < \frac{2\,\varepsilon}{\sqrt{1 + \alpha}} .
+  \label{eq:softened-time-step}
+\end{equation}
+This bound is the one of \citet{Gallouet2018Lagrangian} with the time scale $\smash{\varepsilon/\sqrt{1 + \alpha}}$.
+Increasing $\alpha$ and decreasing $\varepsilon$ therefore restrict the time step in the same way, but they act differently on the potential: shrinking $\varepsilon$ by $\smash{\sqrt{1 + \alpha}}$ also amplifies the quantization error by $1 \!+\! \alpha$, whereas $\alpha$ only amplifies the centroid residual.
+GM$_\alpha$ can thus keep the particles close to their centroids with the time scale that the flow requires, instead of a stiff potential.
+The potential regularizes the cells only if it acts faster than the flow deforms them, \ie if $\varepsilon$ is below the time $h/U$ in which the particles, with maximal speed $U$, move past their neighbours, while a larger $\varepsilon$ reduces the term $h^2/\varepsilon^2$ of the error bound.
+We therefore set $\varepsilon \!=\! C\,h/U$ from the initial particles, with $C$ of order one, then choose $\tstep$ within \eqref{eq:softened-time-step} and $\alpha$ for the centroid residual.
+This rule keeps the ratio of $h$ to $\varepsilon$ fixed under refinement, outside the regime of the convergence analysis of \citet{Gallouet2018Lagrangian}, so it favours the regularity of the cells over the convergence to the Euler equations.
+
+\paragraph{Choice of $\alpha$}
+In both methods, $\alpha$ is bounded by the distinctness of the generators \eqref{eq:regularized-distinct}, for which \eqref{eq:regularized-practical} gives a practical estimate, and in practice by the convergence of the maximization of $\jointdual_\alpha$.
+Beyond this common bound, the two methods follow different rules.
+In PP$_\alpha$, the gaps that the shifts absorb scale with $\tstep\,U_0$ relative to the mean spacing $h$, where $U_0$ is the largest initial speed of the particles, so we set
+\begin{equation}
+  \alpha = c\,\frac{h}{\tstep\,U_0} ,
+  \label{eq:flow-pp-alpha}
+\end{equation}
+with $c$ of order one, and keep $\alpha$ fixed during the run.
+A smaller time step thus allows a larger $\alpha$, since the advection moves the sites less away from the centroids.
+In GM$_\alpha$, instead, the gaps are set by the time scale $\varepsilon$ rather than by the time step, and $\alpha$ is bounded by \eqref{eq:softened-time-step} for a given time step and, in our experiments, by the convergence of the maximization of $\jointdual_\alpha$, which depends on $\varepsilon$ and on the layout of the particles but hardly on the time step.
+Since $\alpha$ amplifies only the centroid residual, it can be chosen independently of $\varepsilon$, which sets the accuracy of the flow.
+
+\subsection{Discussion}
+\label{sec:flow-discussion}
+
+\paragraph{Cost}
+Each Newton iteration of the maximization of $\jointdual_\alpha$ solves a sparse linear system with $d \!+\! 1$ unknowns per particle instead of the single weight of the maximization of $\dualenergy$, and it needs a few more iterations per step.
+The sharpened centroids therefore trade time per step for smaller centroid gaps.
+In GM$_\alpha$, this cost is offset by the larger time step that \eqref{eq:softened-time-step} allows at equal gaps, since the stiff potential of GM$_0$ with the same gaps has a smaller time scale.
+
+\paragraph{Exact centroids}
+As $\alpha \!\to\! \infty$, the maximizer of $\jointdual_\alpha$ approaches the one of $\jointdual$, and $\cpot_\alpha$ tends to the potential $\smash{\cpot_\infty(\qq) = \max_{\shift, \weight} \jointdual(\shift, \weight)}$ of the joint problem of \S\ref{sec:joint-constraints} with the prescribed centroids at the particles, which is finite only when the particles are the centroids of a partition with the prescribed volumes.
+The particles are then exact centroids of their cells, which is a holonomic constraint whose only multipliers are the $d \!+\! 2$ global homotheties \eqref{eq:joint-nullspace} of the generators.
+The constrained dynamics is well posed locally, but these global modes cannot prevent local degeneracies of the diagram.
+We integrated this constrained system with several schemes, explicit (of the SHAKE family \cite{Ryckaert1977Shake}) and implicit (Newmark, backward Euler and the implicit midpoint rule), each solved by a constrained maximization of $\jointdual$ or $\jointdual_\alpha$ per step.
+On the four-vortex flow, the schemes that conserve the energy all stop at the same configuration, where two generators of neighbouring cells merge at a stagnation point or a corner of the boundary while their particles remain apart, and the time at which this happens converges as the time step decreases, so it is a property of the constrained model rather than of its discretization.
+The backward Euler step lasts longer, but only by dissipating most of the kinetic energy of the flow.
+We therefore keep $\alpha$ finite, which lets the generators move away from the particles by the shifts $\shift_i \!=\! \alpha\,(\qq_i \!-\! \centroid_i)$.
+\incnote{Numbers (notes/gemini-integrators-review.md; the runs were deleted): $\varepsilon \!=\! 0.03$ and $0.1$, $\tstep \!=\! 0.01$, $0.005$, $0.0025$, failure at $t \!\approx\! 0.80$ for $\tstep \!\leq\! 0.005$ with the Newmark and midpoint schemes, particles $0.63$--$0.67h$ apart and generators $0.04$--$0.4h$; looser Newton tolerances do not help. Only $\varepsilon \!=\! \tstep$ reaches $t \!=\! 1$, with a velocity error above $100\%$. The one-vortex flow reaches $t \!=\! 1$ at $\varepsilon \!=\! 3\tstep$.}
+
+\paragraph{Implicit integrators}
+The bounds on the Hessian of $\cpot_\alpha$ also make implicit schemes for GM$_\alpha$ straightforward.
+For instance, a backward Euler step finds the particles $\smash{\qq^{k+1}}$ as the minimizer of
+\begin{equation}
+  \frac{1}{\tstep^2} \sum\nolimits_i \pvol_i \norm{\qq_i - \qq^k_i - \tstep\,\vel^k_i}^2 + \frac{1}{\varepsilon^2}\,\cpot_\alpha(\qq) ,
+  \label{eq:flow-implicit-step}
+\end{equation}
+whose Hessian is bounded below by $\smash{2\,(1/\tstep^2 - b/\varepsilon^2)\,\mathrm{diag}(\pvol)}$, so it is strictly convex for $\smash{\tstep \!<\! \varepsilon/\sqrt{b}}$, and each evaluation of its gradient \eqref{eq:softened-site-gradient} costs one maximization of $\jointdual_\alpha$.
+\incnote{Derivation (2026-12-03): the Euler--Lagrange equations of \eqref{eq:flow-lagrangian} are $2\,\pvol_i\,\ddot\qq_i = -\partial_{\qq_i} \cpot_\alpha/\varepsilon^2$; backward Euler, $\qq^{k+1} - \qq^k - \tstep\,\vel^k = -(\tstep^2/(2\varepsilon^2))\,\mathrm{diag}(\pvol)^{-1} \nabla \cpot_\alpha(\qq^{k+1})$, is the stationarity condition of \eqref{eq:flow-implicit-step}; the lower bound uses the Hessian bound $-2\,b\,\mathrm{diag}(\pvol)$ of $\cpot_\alpha$. Not tested: the softened backward Euler code was deleted on 2026-11-28.}
+
+\paragraph{Entropic regularization}
+Our formulation also extends to entropy-regularized transport, in which each cell of the power diagram becomes a smooth partition of unity given by the soft minimum of the power distances.
+Adding the entropy to the primal problem \eqref{eq:regularized-primal} smooths $\jointdual_\alpha$ in the same way as it smooths $\dualenergy$, and its derivatives keep their form with the volumes and centroids of these soft cells.
+The sharpened centroids can therefore be added to the Power Particle-in-Cell method \cite{Qu2022PowerPIC}, which transfers quantities between particles and grid with an entropy-regularized power diagram.
+\incnote{Check the description of Power PIC against \citet{Qu2022PowerPIC} (no web access in the cage): entropic semi-discrete or discrete transport between particles and grid nodes, and which variables it solves for.}
+
+\end{document}

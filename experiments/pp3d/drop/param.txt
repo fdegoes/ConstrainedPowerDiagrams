@@ -1,0 +1,5 @@
+dt: 0.01
+cfl: 0.5
+gravity: 9.8
+cap_tol: 0.0
+cap_max_iters: 3

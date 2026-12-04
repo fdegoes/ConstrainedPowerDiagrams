@@ -157,8 +157,8 @@ GMIntegrator::Step(ParticleState& state, double dt) const
     const std::vector<double>& q = cur._positions;
     const std::vector<double>& c = diagram.GetCells()._centroids;
     // The centroid residual of the diagram solved at the sites q^k, before the motion.
-    double residual = 0.0, gap = 0.0;
-    _CentroidResidual(diagram, q, residual, gap);
+    double residual = 0.0, gap = 0.0, meanGap = 0.0;
+    _CentroidResidual(diagram, q, residual, gap, meanGap);
     const size_t m = q.size();
     // The negated gradient of the potential: kappa (Q + R) for GM, kappa (Q + (1 + alpha) R) for GMa.
     const double gain = _options._gaDiagram ? 1.0 + _options._alpha : 1.0;
@@ -179,7 +179,7 @@ GMIntegrator::Step(ParticleState& state, double dt) const
     res._hasStartMeasures = true;
     _SetDiagram(next, diagram.GetGenerators(), diagram.GetShiftedWeights());
     _Finish(diagram, next, res);
-    _SetCentroidResidual(residual, gap, res);
+    _SetCentroidResidual(residual, gap, meanGap, res);
     res._converged = true;
     state = std::move(next);
     return res;

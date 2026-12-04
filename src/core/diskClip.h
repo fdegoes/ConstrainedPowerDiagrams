@@ -54,17 +54,18 @@ AddDiskSector(double R, double a, double b, Moments& cell, Moments& arc)
 
 // Intersects the convex polygon P (counter-clockwise, vertices relative to
 // the disk center, 2 doubles each; edge k from vertex k to k + 1 with label
-// labels[k]) with the disk of radius R about the origin. Adds the moments of
-// the intersection about the center to cell (fan of triangles and sectors
-// from the center), those of its arcs to arc, and returns its straight
-// boundary pieces in segments. R <= 0 gives an empty intersection.
+// labels[k]) with the disk of radius R about the origin, as a fan from the
+// center: onTriangle(x, y) for each triangle (center, x, y) (signed) and
+// onSector(a, b) for each circular sector from angle a to b > a. Returns the
+// straight boundary pieces in segments. R <= 0 gives an empty intersection.
+template <class OnTriangle, class OnSector>
 inline void
-ClipConvexPolygonByDisk(
+DecomposeConvexPolygonByDisk(
     const std::vector<double>& P,
     const std::vector<int>& labels,
     double R,
-    Moments& cell,
-    Moments& arc,
+    const OnTriangle& onTriangle,
+    const OnSector& onSector,
     std::vector<DiskClipSegment>& segments)
 {
     segments.clear();
@@ -112,11 +113,6 @@ ClipConvexPolygonByDisk(
         p._exits = e < 1.0;
         pieces.push_back(p);
     }
-    auto addTriangle = [&](const double* x, const double* y) {
-        const double o[2] = {0.0, 0.0};
-        const double* tri[3] = {o, x, y};
-        cell.AddSimplex(tri, 3, 0.5 * (x[0] * y[1] - x[1] * y[0]));
-    };
     if (pieces.empty()) {
         // No edge enters the disk: the disk is inside the polygon if the
         // center is, and the intersection is empty otherwise.
@@ -127,11 +123,11 @@ ClipConvexPolygonByDisk(
                 return;
             }
         }
-        AddDiskSector(R, 0.0, 2.0 * M_PI, cell, arc);
+        onSector(0.0, 2.0 * M_PI);
         return;
     }
     for (const Piece& p : pieces) {
-        addTriangle(p._a, p._b);
+        onTriangle(p._a, p._b);
         segments.push_back({{p._a[0], p._a[1]}, {p._b[0], p._b[1]}, p._label});
     }
     // Arcs from each exit to the next entry along the boundary.
@@ -155,8 +151,30 @@ ClipConvexPolygonByDisk(
         if (b - a >= 2.0 * M_PI - 1e-12) {
             continue;  // exit and entry at the same point (tangency)
         }
-        AddDiskSector(R, a, b, cell, arc);
+        onSector(a, b);
     }
+}
+
+// DecomposeConvexPolygonByDisk(), adding the moments of the intersection
+// about the center to cell (fan of triangles and sectors from the center)
+// and those of its arcs to arc.
+inline void
+ClipConvexPolygonByDisk(
+    const std::vector<double>& P,
+    const std::vector<int>& labels,
+    double R,
+    Moments& cell,
+    Moments& arc,
+    std::vector<DiskClipSegment>& segments)
+{
+    DecomposeConvexPolygonByDisk(
+        P, labels, R,
+        [&](const double* x, const double* y) {
+            const double o[2] = {0.0, 0.0};
+            const double* tri[3] = {o, x, y};
+            cell.AddSimplex(tri, 3, 0.5 * (x[0] * y[1] - x[1] * y[0]));
+        },
+        [&](double a, double b) { AddDiskSector(R, a, b, cell, arc); }, segments);
 }
 
 } // namespace PP

@@ -20,9 +20,9 @@ struct PolyMesh;
 // Integrates the cells and facets of the regular triangulation pd
 // (MakePowerTriangulation()) of the sites into acc, in parallel over the
 // sites with parallel. Requires a 3D domain.
-// With ballWeights, each cell is also clipped by the polyhedral ball of radius
-// sqrt(ballWeights_i) about its site (free surface; 162 tangent planes scaled to
-// the volume of the ball), whose faces are added to acc as surface pieces.
+// With ballWeights, each cell is also clipped exactly by the ball of radius
+// sqrt(ballWeights_i) about its site (free surface, sphereClip.h), whose
+// sphere patch is added to acc as a surface piece.
 void ComputePowerCells3D(
     const Domain& domain,
     const std::vector<double>& sites,

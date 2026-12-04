@@ -49,6 +49,9 @@
 \newcommand{\pvol}{\overline{V}}  % prescribed / target volume, \overline V (index added in text)
 \newcommand{\lag}{\mathcal{L}}               % Lagrangian
 
+% Lightly shaded box of the key equations (used as empheq's box=\keybox)
+\newcommand*{\keybox}[1]{\tikz[baseline=(keybox.base)] \node[fill=black!6, rounded corners=4pt, inner sep=\fboxsep] (keybox) {#1};}
+
 % Common shorthands
 \newcommand{\R}{\mathbb{R}}
 \newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
@@ -101,6 +104,7 @@
 % Review notes, to remove before submission: revisions made (blue) and inconsistencies to check (red)
 \newcommand{\revnote}[1]{{\color{blue}[\textbf{Rev:} #1]}}
 \newcommand{\incnote}[1]{{\color{red}[\textbf{Check:} #1]}}
+\newcommand{\tbd}{{\color{red}\textbf{??}}}  % a number still to be measured
 
 % Converged or not, in the tables (colors of figures/nullspace-styles.tex)
 \newcommand{\cmark}{\textcolor{nsGreen}{\checkmark}}

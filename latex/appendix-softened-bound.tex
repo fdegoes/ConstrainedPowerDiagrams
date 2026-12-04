@@ -35,7 +35,12 @@ By the triangle inequality, the generators then verify
   \end{aligned}
 \end{equation}
 so $\dual_i \!\neq\! \dual_j$ whenever the right-hand side is positive.
-Requiring this for every pair $i \!\neq\! j$ yields the bound \eqref{eq:regularized-distinct}.
+Requiring this for every pair $i \!\neq\! j$ yields the bound
+\begin{equation}
+  \alpha < \min_{i \neq j} \frac{\norm{\qq_i - \qq_j}}{\sqrt{\resid\,\bigl(1/\pvol_i + 1/\pvol_j\bigr)}} ,
+  \label{eq:regularized-distinct}
+\end{equation}
+under which the maximizer of $\jointdual_\alpha$ is a power diagram.
 
 This bound is conservative, since it bounds the residual of each cell by the residual $\resid$ of all cells.
 In our experiments, however, the volume constraints rarely let the residual of one cell move distant cells, so replacing $\resid$ by the residuals of the two cells of each pair yields the practical estimate

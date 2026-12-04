@@ -19,9 +19,12 @@ namespace PP
 // Linux), or Eigen's SimplicialLLT (portable, slowest). The BLAS of Accelerate
 // and CHOLMOD is limited to one thread (multithreaded factorizations change the
 // round-off from run to run), unless PP_MULTITHREADED_FACTORIZATION=1 is set in
-// the environment. Even so, CHOLMOD's supernodal factorization on macOS calls
-// Accelerate's BLAS, whose round-off still varies from run to run; for bitwise
-// reproducible runs use SetSparseCholeskySimplicial(true).
+// the environment. Even single-threaded, the round-off of Accelerate's BLAS (and
+// of MKL and OpenBLAS without their reproducibility modes) varies from run to run,
+// so CHOLMOD's supernodal factorization is only bitwise reproducible when CHOLMOD
+// is linked against a deterministic BLAS: external/detblas/build.sh builds it on
+// Eigen's BLAS (SUITESPARSE_DIR=external/detblas/install), and
+// SetSparseCholeskySimplicial(true) avoids the BLAS altogether.
 class SparseCholesky
 {
 public:
@@ -66,9 +69,9 @@ private:
     Eigen::ComputationInfo _info = Eigen::InvalidInput;
 };
 
-// Forces CHOLMOD's simplicial factorization (no BLAS), for bitwise reproducible runs: the
-// supernodal one calls the BLAS of Accelerate, whose results vary from run to run. No effect
-// with the other backends.
+// Forces CHOLMOD's simplicial factorization (no BLAS), for bitwise reproducible runs when CHOLMOD
+// calls a BLAS whose results vary from run to run (Accelerate, MKL, OpenBLAS); not needed with
+// the BLAS of external/detblas. No effect with the other backends.
 void SetSparseCholeskySimplicial(bool simplicial);
 
 } // namespace PP

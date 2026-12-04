@@ -1,0 +1,7 @@
+cfl: 2.0
+dt: 0.04
+viscosity: 0.01
+gravity: 9.8
+cap_tol: 0.2
+cap_max_iters: 0
+reseed: 0

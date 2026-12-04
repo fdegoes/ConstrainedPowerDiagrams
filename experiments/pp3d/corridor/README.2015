@@ -1,0 +1,10 @@
+initial points
+x = ( 0,10)
+y = ( 0,10)
+z = (20,30)
+
+./pp3 -r -d ../input/corridor/box.vol -p ../input/corridor/param.txt -o ../output/corridor -i ../input/corridor/initial64k.pp -n 1000 -f 2 -v 2
+
+./pp3 -r -d ../input/corridor/box.vol -p ../input/corridor/param.txt -o ../output/corridor -i ../output/corridor/frame500.pp -x 500 -n 600 -f 2 -v 2
+
+./pp3 -r -d ../input/corridor/box.vol -p ../input/corridor/param.txt -o ../output/corridor -i ../output/corridor/frame800.pp -x 800 -n 400 -f 2 -v 2

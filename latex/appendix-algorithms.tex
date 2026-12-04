@@ -105,21 +105,23 @@
 %   \end{algorithmic}
 % \end{algorithm}
 
-\begin{algorithm}[H]
-  \caption{Time step of the penalty-based integrator (\S\ref{sec:flow-penalty}).}
-  \label{alg:flow-penalty}
-  \begin{algorithmic}[1]
-    \Require \algwrap{particles $\qq^k$, velocities $\vel^k$, shifted weights $\combweight^k$ of the previous step (for $k \!=\! 0$, of the centroidal initial diagram), volumes $\pvol$, time step $\tstep$, time scale $\varepsilon$, stiffness $\alpha$}
-    \State $\weight^0 \gets \operatorname{arg\,max}_{\weight} \dualenergy(\weight)$ for the sites $\qq^k$ \Comment{\eqref{eq:volume-dual}}
-    \Statex \hspace{\algorithmicindent} by Alg.~\ref{alg:volume}, warm-started from $\combweight^k$
-    \State $(\shift, \weight) \gets$ Alg.~\ref{alg:newton} with sites and targets $\qq^k$
-    \Statex \hspace{\algorithmicindent} and initial weights $\weight^0$
-    \State $\vel^{k+1} \gets \vel^k - (1 + 1/\alpha)\,(\tstep/\varepsilon^2)\,\shift$ \Comment{\eqref{eq:flow-softened-step-vel}}
-    \State $\qq^{k+1} \gets \qq^k + \tstep\,\vel^{k+1}$ \Comment{\eqref{eq:flow-softened-step-pos}}
-    \State $\combweight^{k+1} \gets \weight + \norm{\shift}^2$ \Comment{\eqref{eq:shifted-site-weight}}
-    \State \Return \algwrap{particles $\qq^{k+1}$, velocities $\vel^{k+1}$ and shifted weights $\combweight^{k+1}$}
-  \end{algorithmic}
-\end{algorithm}
+% Time step of GM_alpha, commented out on 2026-12-04 with Sec. 5 (the variational scheme is now a sentence of the
+% conclusion; the algorithm and eq:flow-softened-step are in flow_v17.tex).
+% \begin{algorithm}[H]
+%   \caption{Time step of GM$_\alpha$ (\S\ref{sec:flow-discussion}).}
+%   \label{alg:flow-penalty}
+%   \begin{algorithmic}[1]
+%     \Require \algwrap{particles $\qq^k$, velocities $\vel^k$, shifted weights $\combweight^k$ of the previous step (for $k \!=\! 0$, of the centroidal initial diagram), volumes $\pvol$, time step $\tstep$, time scale $\varepsilon$, stiffness $\alpha$}
+%     \State $\weight^0 \gets \operatorname{arg\,max}_{\weight} \dualenergy(\weight)$ for the sites $\qq^k$ \Comment{\eqref{eq:volume-dual}}
+%     \Statex \hspace{\algorithmicindent} by Alg.~\ref{alg:volume}, warm-started from $\combweight^k$
+%     \State $(\shift, \weight) \gets$ Alg.~\ref{alg:newton} with sites and targets $\qq^k$
+%     \Statex \hspace{\algorithmicindent} and initial weights $\weight^0$
+%     \State $\vel^{k+1} \gets \vel^k - (1 + 1/\alpha)\,(\tstep/\varepsilon^2)\,\shift$ \Comment{\eqref{eq:flow-softened-step-vel}}
+%     \State $\qq^{k+1} \gets \qq^k + \tstep\,\vel^{k+1}$ \Comment{\eqref{eq:flow-softened-step-pos}}
+%     \State $\combweight^{k+1} \gets \weight + \norm{\shift}^2$ \Comment{\eqref{eq:shifted-site-weight}}
+%     \State \Return \algwrap{particles $\qq^{k+1}$, velocities $\vel^{k+1}$ and shifted weights $\combweight^{k+1}$}
+%   \end{algorithmic}
+% \end{algorithm}
 
 % Implicit projection algorithm, commented out on 2026-11-27 with the old Sec. 5 (latex/flow_v6.tex); kept for reference.
 % \begin{algorithm}[H]

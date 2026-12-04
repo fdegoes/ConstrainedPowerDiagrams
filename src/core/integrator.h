@@ -99,6 +99,12 @@ struct IntegratorOptions
     // always starts from the diagram of the previous step at the sites, its shifts and weights,
     // without an F solve; without _acceptCapped, it falls back to the F start if that fails.)
     bool   _acceptCapped = false;
+    // Power Particles with _fDiagram: a gradual fallback instead of failing the step when its diagram
+    // solve fails. If the G_alpha solve fails (_gaDiagram), the step uses the diagram of F; if the F
+    // solve fails, it resets the shifts to 0 and the weights to GetDefaultWeights (0, or the
+    // isolated-ball value with a free surface) and uses that diagram without a solve, with whatever
+    // volume error it has (Result::_fallback records the level).
+    bool   _fallback = false;
     // GM and GMa: reflecting walls. A particle whose new position lies outside the domain is mirrored
     // across its closest boundary point, and the normal component of its velocity is flipped (kinetic
     // energy conserved); if the mirror is still outside (a corner), it keeps its position and its
@@ -164,6 +170,9 @@ public:
         std::vector<double> _cellVolumes;
         double _maxVolumeError = 0.0;  // max_i |V_i - Vbar_i| / Vbar_i
         double _maxCentroidGap = 0.0;  // max_i |q_i - c_i|
+        double _meanCentroidGap = 0.0; // mean_i |q_i - c_i|
+        int    _fallback = 0;          // IntegratorOptions::_fallback: 0 the intended diagram, 1 F instead of
+                                       // G_alpha, 2 the reset diagram (no solve)
         int    _numProjected = 0;      // Power Particles: particles pushed back into the domain
         double _diagramSeconds = 0.0;  // Power Particles and GM: wall time of the diagram solve of the step
         // Energy and momentum of the state on return. For the softened and GM
@@ -259,12 +268,12 @@ protected:
     // Fills the cells and diagnostics of res from the diagram of state.
     void _Finish(const ShiftedDiagram& diagram, const ParticleState& state, Result& res) const;
 
-    // The centroid residual of a diagram at its sites: sum Vbar_i |c_i - q_i|^2 and the largest |c_i - q_i|.
-    // Measured right after the diagram of a step is generated, at the sites q^k of the step.
+    // The centroid residual of a diagram at its sites: sum Vbar_i |c_i - q_i|^2, the largest and the mean
+    // |c_i - q_i|. Measured right after the diagram of a step is generated, at the sites q^k of the step.
     void _CentroidResidual(const ShiftedDiagram& diagram, const std::vector<double>& sites, double& residual,
-                           double& gap) const;
-    // Sets the residual of the measures of res (and the potential and total energy that depend on it) and the gap.
-    void _SetCentroidResidual(double residual, double gap, Result& res) const;
+                           double& gap, double& meanGap) const;
+    // Sets the residual of the measures of res (and the potential and total energy that depend on it) and the gaps.
+    void _SetCentroidResidual(double residual, double gap, double meanGap, Result& res) const;
 
     // Energy and momentum of state, whose power diagram is diagram.
     FlowMeasures _Measure(const ShiftedDiagram& diagram, const ParticleState& state) const;

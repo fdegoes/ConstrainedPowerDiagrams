@@ -1,0 +1,5 @@
+# Build products of build.sh; only build.sh and blas/ppblas_lapack.cpp are tracked.
+SuiteSparse/
+install/
+blas/*.o
+build-*.log

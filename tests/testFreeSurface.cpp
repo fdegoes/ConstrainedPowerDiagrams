@@ -1,6 +1,7 @@
 // Standalone checks of the free surface (Domain::SetFreeSurface()): the exact
-// clipping of a convex polygon by a disk (diskClip.h) against quadrature, an
-// isolated cell, the gradient and Hessian of the joint dual objectives with
+// clipping of a convex polygon by a disk (diskClip.h) against quadrature, of
+// a convex polyhedron by a ball (sphereClip.h) against closed forms and
+// additivity, an isolated cell, the gradient and Hessian of the joint dual objectives with
 // the free-surface terms against finite differences, and the absence of a
 // Hessian null space.
 
@@ -9,6 +10,7 @@
 #include "core/domain.h"
 #include "core/jointDual.h"
 #include "core/shiftedDiagram.h"
+#include "core/sphereClip.h"
 #include "testUtils.h"
 
 #include <Eigen/Dense>
@@ -189,30 +191,34 @@ void
 _TestDuals(Domain& D)
 {
     D.SetFreeSurface(true);
-    const int n = 12;
-    // A drop in the lower-left part of the square, a quarter of its area, with
-    // balls of the isolated-cell radius sqrt(V / pi), so that the cells share
-    // facets and have free surfaces.
-    const std::vector<double> sites = PPTest::RandomSites(n, 2, 0.1, 0.5, 21);
-    const std::vector<double> targets = PPTest::RandomSites(n, 2, 0.12, 0.48, 22);
-    const std::vector<double> volumes(size_t(n), 0.25 / n);
-    std::vector<double> u = PPTest::RandomValues(2 * n, -0.003, 0.003, 23);
+    const int dim = D.GetDimension();
+    const int n = dim == 2 ? 12 : 16;
+    // A drop in the lower-left part of the square (cube), with a quarter of its
+    // area (0.06 of its volume), with balls of 1.3 times the isolated-cell
+    // weight R^2 (Vbar = pi R^2, 4/3 pi R^3), so that the cells share facets and
+    // have free surfaces.
+    const std::vector<double> sites = PPTest::RandomSites(n, dim, 0.1, 0.5, 21);
+    const std::vector<double> targets = PPTest::RandomSites(n, dim, 0.12, 0.48, 22);
+    const std::vector<double> volumes(size_t(n), (dim == 2 ? 0.25 : 0.06) / n);
+    std::vector<double> u = PPTest::RandomValues(size_t(dim * n), -0.003, 0.003, 23);
     std::vector<double> w(static_cast<size_t>(n));
     const std::vector<double> noise = PPTest::RandomValues(n, -0.1, 0.1, 24);
     for (int i = 0; i < n; ++i) {
-        w[size_t(i)] = volumes[size_t(i)] / M_PI * (1.3 + noise[size_t(i)]);
+        const double V = volumes[size_t(i)];
+        const double R2 = dim == 2 ? V / M_PI : std::pow(3.0 * V / (4.0 * M_PI), 2.0 / 3.0);
+        w[size_t(i)] = R2 * (1.3 + noise[size_t(i)]);
     }
+    const std::string what = dim == 2 ? "free surface " : "3D free surface ";
     for (double alpha : {HUGE_VAL, 0.3}) {
         const JointDual H(D, sites, targets, volumes, alpha, JointDual::Unknowns::ShiftsAndWeights);
-        _TestDerivatives(H, H.Pack(u, w), std::string("free surface ") + (std::isfinite(alpha) ? "H_alpha" : "H"));
+        _TestDerivatives(H, H.Pack(u, w), what + (std::isfinite(alpha) ? "H_alpha" : "H"));
     }
     const JointDual F(D, sites, sites, volumes, HUGE_VAL, JointDual::Unknowns::Weights);
-    _TestDerivatives(F, F.Pack(std::vector<double>(2 * n, 0.0), w), "free surface F");
+    _TestDerivatives(F, F.Pack(std::vector<double>(size_t(dim * n), 0.0), w), what + "F");
     D.SetFreeSurface(false);
 }
 
-// 3D: the polyhedral ball of an isolated cell has the volume of the ball, and the volume and
-// joint solves of a drop converge (the polyhedral free surface makes the derivatives approximate).
+// 3D: an isolated cell is the ball, and the volume and joint solves of a drop converge.
 void
 _Test3D(Domain& D)
 {
@@ -224,8 +230,8 @@ _Test3D(Domain& D)
         const bool ok = d.Build(D, q, q, u, w, err);
         const double V = 4.0 / 3.0 * M_PI * std::pow(0.1, 3);
         Check(ok and std::fabs(d.GetVolume(0) - V) < 1e-12 * V and d.GetNumSurfaces() == 1 and
-                  std::fabs(d.GetSurface(0)._area / (4.0 * M_PI * 0.01) - 1.0) < 0.02,
-              "3D isolated cell: polyhedral ball with the volume of the ball (surface ratio " +
+                  std::fabs(d.GetSurface(0)._area / (4.0 * M_PI * 0.01) - 1.0) < 1e-12,
+              "3D isolated cell: the ball (surface ratio " +
                   PPTest::FormatValue(d.GetSurface(0)._area / (4.0 * M_PI * 0.01)) + ")");
     }
     const int n = 20;
@@ -259,6 +265,192 @@ _Test3D(Domain& D)
     D.SetFreeSurface(false);
 }
 
+// A convex polyhedron as its faces (outward, counter-clockwise), 3 doubles per vertex.
+using _Faces = std::vector<std::vector<double>>;
+
+// The faces of the box [lo, hi].
+_Faces
+_BoxFaces(const double lo[3], const double hi[3])
+{
+    _Faces faces;
+    for (int axis = 0; axis < 3; ++axis) {
+        const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+        for (int side = 0; side < 2; ++side) {
+            // (u, v, axis) is right-handed: (0,0), (1,0), (1,1), (0,1) in (u, v) is CCW about +axis.
+            const int order[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+            std::vector<double> f;
+            for (int k = 0; k < 4; ++k) {
+                const int kk = side == 1 ? k : 3 - k;
+                double x[3];
+                x[axis] = side ? hi[axis] : lo[axis];
+                x[u] = order[kk][0] ? hi[u] : lo[u];
+                x[v] = order[kk][1] ? hi[v] : lo[v];
+                f.insert(f.end(), x, x + 3);
+            }
+            faces.push_back(f);
+        }
+    }
+    return faces;
+}
+
+// The faces of the tet (a, b, c, d), outward.
+_Faces
+_TetFaces(const double* a, const double* b, const double* c, const double* d)
+{
+    const double* v[4] = {a, b, c, d};
+    const int f[4][3] = {{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}};
+    const double sign = PP::ComputeSixSignedVolume(a, b, c, d) > 0.0 ? 1.0 : -1.0;
+    _Faces faces;
+    for (const auto& t : f) {
+        std::vector<double> face;
+        for (int k = 0; k < 3; ++k) {
+            const int j = sign > 0.0 ? t[k] : t[2 - k];
+            face.insert(face.end(), v[j], v[j] + 3);
+        }
+        faces.push_back(face);
+    }
+    return faces;
+}
+
+struct _BallClip
+{
+    Moments              _cell{3}, _surface{3};
+    std::vector<Moments> _facets;  // one per face
+};
+
+// The polyhedron ∩ the ball of radius R about center (moments about center).
+_BallClip
+_ClipByBall(const _Faces& faces, const double* center, double R)
+{
+    _BallClip out;
+    PP::SolidAngleMoments cone;
+    for (const std::vector<double>& f : faces) {
+        const int nv = int(f.size() / 3);
+        std::vector<double> rel(f.size());
+        std::vector<const double*> v(static_cast<size_t>(nv));
+        for (int k = 0; k < nv; ++k) {
+            for (int c = 0; c < 3; ++c) {
+                rel[3 * size_t(k) + size_t(c)] = f[3 * size_t(k) + size_t(c)] - center[c];
+            }
+            v[size_t(k)] = &rel[3 * size_t(k)];
+        }
+        Moments facet(3);
+        PP::ClipFaceByBall(v.data(), nv, R, out._cell, facet, cone);
+        out._facets.push_back(facet);
+    }
+    PP::AddBallPatch(cone, R, out._cell, out._surface);
+    return out;
+}
+
+double
+_MomentsError(const Moments& a, const Moments& b)
+{
+    double e = std::fabs(a._mass - b._mass);
+    for (int c = 0; c < 3; ++c) {
+        e = std::max(e, std::fabs(a._first[c] - b._first[c]));
+    }
+    for (int k = 0; k < 9; ++k) {
+        e = std::max(e, std::fabs(a._second[k] - b._second[k]));
+    }
+    return e;
+}
+
+// Moments of the ball of radius R about its center, scaled by fraction (the
+// part of the ball in an octant, quadrant or half-space through the center
+// has the same diagonal second moments per unit volume, and first moments
+// checked separately).
+void
+_TestSphereClip()
+{
+    const double lo[3] = {0.0, 0.0, 0.0}, hi[3] = {1.0, 1.0, 1.0};
+    const _Faces box = _BoxFaces(lo, hi);
+    const double R = 0.2, V = 4.0 / 3.0 * M_PI * R * R * R, A = 4.0 * M_PI * R * R;
+    {
+        // The ball inside the box.
+        const double c[3] = {0.45, 0.5, 0.55};
+        const _BallClip b = _ClipByBall(box, c, R);
+        double off = 0.0;
+        for (int r = 0; r < 3; ++r) {
+            off = std::max({off, std::fabs(b._cell._first[r]), std::fabs(b._surface._first[r])});
+            for (int t = 0; t < 3; ++t) {
+                const double ec = r == t ? V * R * R / 5.0 : 0.0, es = r == t ? A * R * R / 3.0 : 0.0;
+                off = std::max({off, std::fabs(b._cell._second[3 * r + t] - ec), std::fabs(b._surface._second[3 * r + t] - es)});
+            }
+        }
+        Check(std::fabs(b._cell._mass - V) < 1e-15 and std::fabs(b._surface._mass - A) < 1e-14 and off < 1e-15,
+              "sphere clip: ball inside a box (volume error " + PPTest::FormatValue(b._cell._mass - V) +
+                  ", moments error " + PPTest::FormatValue(off) + ")");
+    }
+    {
+        // A cap cut by the face z = 0: height h = R - d.
+        const double d = 0.07, h = R - d, c[3] = {0.5, 0.5, d};
+        const _BallClip b = _ClipByBall(box, c, R);
+        const double cap = M_PI * h * h * (3.0 * R - h) / 3.0;
+        // First moment of the cap about the center: -π/4 (R^2 - d^2)^2 along z.
+        const double capFirst = M_PI / 4.0 * (R * R - d * d) * (R * R - d * d);
+        Check(std::fabs(b._cell._mass - (V - cap)) < 1e-15 and std::fabs(b._surface._mass - (A - 2.0 * M_PI * R * h)) < 1e-14 and
+                  std::fabs(b._facets[4]._mass - M_PI * (R * R - d * d)) < 1e-14 and
+                  std::fabs(b._cell._first[2] - capFirst) < 1e-15 and std::fabs(b._cell._first[0]) < 1e-16,
+              "sphere clip: cap (volume error " + PPTest::FormatValue(b._cell._mass - (V - cap)) + ", first moment error " +
+                  PPTest::FormatValue(b._cell._first[2] - capFirst) + ")");
+    }
+    // The center on a face, an edge and a corner of the box: 1/2, 1/4 and 1/8 of the ball.
+    const double centers[3][3] = {{0.5, 0.5, 0.0}, {0.5, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+    const char* names[3] = {"face", "edge", "corner"};
+    for (int k = 0; k < 3; ++k) {
+        const double f = 1.0 / double(2 << k);
+        const _BallClip b = _ClipByBall(box, centers[k], R);
+        double diag = 0.0;
+        for (int r = 0; r < 3; ++r) {
+            diag = std::max(diag, std::fabs(b._cell._second[4 * r] - f * V * R * R / 5.0));
+        }
+        Check(std::fabs(b._cell._mass - f * V) < 1e-15 and std::fabs(b._surface._mass - f * A) < 1e-14 and diag < 1e-16,
+              std::string("sphere clip: center on a box ") + names[k] + " (volume ratio " +
+                  PPTest::FormatValue(b._cell._mass / V) + ")");
+    }
+    {
+        // Away from the box: empty.
+        const double c[3] = {1.5, 0.5, 0.5};
+        const _BallClip b = _ClipByBall(box, c, R);
+        Check(std::fabs(b._cell._mass) < 1e-16 and std::fabs(b._surface._mass) < 1e-15,
+              "sphere clip: ball away from the box is empty");
+    }
+    // Additivity: the six Kuhn tets of the box sum to the box, for centers inside one tet,
+    // outside the others, and balls cutting many faces; the shared faces match from both sides.
+    double worst = 0.0, worstFacet = 0.0;
+    const std::vector<double> centers2 = PPTest::RandomValues(3 * 20, -0.1, 1.1, 41);
+    const std::vector<double> radii = PPTest::RandomValues(20, 0.05, 0.9, 42);
+    double corner[8][3];
+    for (int k = 0; k < 8; ++k) {
+        for (int c = 0; c < 3; ++c) {
+            corner[k][c] = (k >> c) & 1 ? hi[c] : lo[c];
+        }
+    }
+    const int axes[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+    for (size_t s = 0; s < radii.size(); ++s) {
+        const double* c = &centers2[3 * s];
+        const _BallClip whole = _ClipByBall(box, c, radii[s]);
+        Moments cell(3), surface(3);
+        for (const auto& a : axes) {
+            const int v1 = 1 << a[0], v2 = v1 | (1 << a[1]);
+            const _BallClip t = _ClipByBall(_TetFaces(corner[0], corner[v1], corner[v2], corner[7]), c, radii[s]);
+            cell.Add(t._cell, 1.0);
+            surface.Add(t._surface, 1.0);
+        }
+        worst = std::max({worst, _MomentsError(cell, whole._cell) / std::pow(radii[s], 3),
+                          _MomentsError(surface, whole._surface) / std::pow(radii[s], 2)});
+        // Two tets sharing the face (0, v1, 7) of the paths {0,1,2} and {0,2,1}... use (0, 1, 7):
+        const _BallClip t1 = _ClipByBall(_TetFaces(corner[0], corner[1], corner[3], corner[7]), c, radii[s]);
+        const _BallClip t2 = _ClipByBall(_TetFaces(corner[0], corner[1], corner[5], corner[7]), c, radii[s]);
+        // The face (0, 1, 7) is face 3 - the one opposite the third vertex: index 2 in _TetFaces order.
+        worstFacet = std::max(worstFacet, _MomentsError(t1._facets[2], t2._facets[2]) / std::pow(radii[s], 2));
+    }
+    Check(worst < 1e-13, "sphere clip: the Kuhn tets of the box sum to the box (relative error " +
+                             PPTest::FormatValue(worst) + ")");
+    Check(worstFacet < 1e-13, "sphere clip: a face shared by two tets has the same piece from both sides (error " +
+                                  PPTest::FormatValue(worstFacet) + ")");
+}
+
 } // namespace
 
 int
@@ -268,8 +460,10 @@ main()
     PPTest::MakeUnitSquare(square);
     PPTest::MakeUnitCube(cube);
     _TestDiskClip();
+    _TestSphereClip();
     _TestIsolatedCell(square);
     _TestDuals(square);
+    _TestDuals(cube);
     _Test3D(cube);
     return PPTest::Report();
 }

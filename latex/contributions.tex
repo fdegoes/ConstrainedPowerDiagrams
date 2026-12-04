@@ -59,29 +59,29 @@ Importantly, the properties of power diagrams reviewed in \S\ref{sec:background}
 As in \S\ref{sec:background}, we restrict the multipliers to configurations with pairwise distinct generators $\dual$ and non-empty cells, which guarantees that this minimizer is a unique power diagram.
 
 The optimal value of \eqref{eq:joint-lagrangian} defines the \emph{dual objective}
-\begin{equation}
+\begin{empheq}[box=\keybox]{equation}
   \jointdual(\shift, \weight)
     \!=\!
     \min_{\cell} \lag(\cell, \shift, \weight)
     \!=\!
     \energy\bigl( \dual(\shift), \combweight(\shift, \weight) \bigr) \!+\! \sum\nolimits_{i}\! \weight_i \pvol_i.
   \label{eq:joint-dual}
-\end{equation}
+\end{empheq}
 The constrained problem in \eqref{eq:joint-constrained} thus becomes the {unconstrained} maximization of $\jointdual$ over the space of power diagrams, parametrized by both the shifts $\shift$ and the weights $\weight$.
 
-\revnote{Paragraph revised (2026-11-28): the joint dual in the generators and their power weights.}
-The sites $\qq$, however, play no role in the solution of this maximization.
-Writing the multipliers in terms of the generators $\dual$ and their power weights $\combweight$ of \eqref{eq:shifted-site}, the constraint term $\smash{\sum_i \pvol_i \weight_i}$ of \eqref{eq:joint-dual} becomes $\smash{\sum_i \pvol_i (\combweight_i - \norm{\dual_i - \tcentroid_i}^2 + \norm{\qq_i - \tcentroid_i}^2)}$, so that
-\begin{equation}
-  \jointdual(\shift, \weight)
-    = \energy(\dual, \combweight) + \sum\nolimits_i \pvol_i\,\combweight_i
-      - \sum\nolimits_i \pvol_i \norm{\dual_i - \tcentroid_i}^2
-      + \sum\nolimits_i \pvol_i \norm{\qq_i - \tcentroid_i}^2 ,
-  \label{eq:joint-dual-generators}
-\end{equation}
-\ie the volume dual \eqref{eq:volume-dual} of the generators, minus the squared distance from the generators to the targets, plus a constant.
-The maximizing generators, and thus the power diagram, are therefore the same for every choice of sites, which only set the reference from which the shifts $\smash{\shift_i = \dual_i - \qq_i}$ are measured, and, in practice, the starting point of Newton's method at zero shifts.
-Note that \eqref{eq:joint-dual-generators} hides the concavity of $\jointdual$, since $\combweight$ depends quadratically on the shifts; the concave variables remain the shifts and weights.
+% \revnote{Paragraph revised (2026-11-28): the joint dual in the generators and their power weights.}
+% The sites $\qq$, however, play no role in the solution of this maximization.
+% Writing the multipliers in terms of the generators $\dual$ and their power weights $\combweight$ of \eqref{eq:shifted-site}, the constraint term $\smash{\sum_i \pvol_i \weight_i}$ of \eqref{eq:joint-dual} becomes $\smash{\sum_i \pvol_i (\combweight_i - \norm{\dual_i - \tcentroid_i}^2 + \norm{\qq_i - \tcentroid_i}^2)}$, so that
+% \begin{equation}
+%   \jointdual(\shift, \weight)
+%     = \energy(\dual, \combweight) + \sum\nolimits_i \pvol_i\,\combweight_i
+%       - \sum\nolimits_i \pvol_i \norm{\dual_i - \tcentroid_i}^2
+%       + \sum\nolimits_i \pvol_i \norm{\qq_i - \tcentroid_i}^2 ,
+%   \label{eq:joint-dual-generators}
+% \end{equation}
+% \ie the volume dual \eqref{eq:volume-dual} of the generators, minus the squared distance from the generators to the targets, plus a constant.
+% The maximizing generators, and thus the power diagram, are therefore the same for every choice of sites, which only set the reference from which the shifts $\smash{\shift_i = \dual_i - \qq_i}$ are measured, and, in practice, the starting point of Newton's method at zero shifts.
+% Note that \eqref{eq:joint-dual-generators} hides the concavity of $\jointdual$, since $\combweight$ depends quadratically on the shifts; the concave variables remain the shifts and weights.
 
 As detailed in Appendix~\ref{sec:appendix-joint}, the gradient of $\jointdual$ stacks the centroid and volume residuals
 \begin{subequations}
@@ -129,11 +129,11 @@ Since the weight gradient in \eqref{eq:joint-gradient-weight} is the volume resi
 This mixed term can thus be interpreted as a discrete divergence operator as in \citet{deGoes2015PowerParticles}, which quantifies the infinitesimal volume change of the cells as the generators $\dual$ are displaced by infinitesimal changes of the shifts.
 Accordingly, its diagonal \eqref{eq:joint-hessian-diag} states that these volume changes sum to zero, since the cells always tile $\domain$.
 
-In Appendix~\ref{sec:appendix-concavity}, we show that the Hessian of $\jointdual$ is \emph{negative semi-definite}, so $\jointdual$ is jointly concave in the shifts and weights.
+In Appendix~\ref{sec:appendix-concavity}, we show that the Hessian of $\jointdual$ is {negative semi-definite}, so $\jointdual$ is jointly concave in the shifts and weights.
 Therefore, the joint problem is an \emph{unconstrained concave maximization}.
 %
-The Hessian of $\jointdual$ always has a nontrivial null-space.
-Since each pair of multipliers $\smash{(\shift_i, \weight_i)}$ sets both the generator $\dual_i$ and the shifted weight $\combweight_i$ by \eqref{eq:shifted-site}, the multipliers can follow any homothety $\homotheties(\dual, \combweight)$ of the shifted weighted sites in \eqref{eq:lifted-homothety}, which leaves the cells unchanged.
+Importantly, the Hessian of $\jointdual$ always has a nontrivial null-space.
+Since $\smash{(\shift_i, \weight_i)}$ set both the generator $\dual_i$ and the shifted weight $\combweight_i$ by \eqref{eq:shifted-site}, these multipliers can follow any homothety $\homotheties(\dual, \combweight)$, which leaves the cells unchanged.
 In terms of the multipliers, the first-order variations of these homotheties about the identity are the perturbations
 \begin{equation}
   \delta\shift_i = \kappa\,\dual_i + \translation , \qquad \delta\weight_i = \kappa\,\gamma_i + 2\,\translation\tr \tcentroid_i - c ,
@@ -183,22 +183,21 @@ We relax each centroid constraint by a slack variable $\smash{\slack_i \!\in\! \
 where $\alpha \!>\! 0$ acts as the stiffness of the penalty.
 % As special cases, note that $\alpha \!=\! 0$ leaves the slacks free thus reducing to the volume-constrained problem \eqref{eq:volume-constrained}, while $\alpha \!\to\! \infty$ forces $\slack \!=\! 0$ and recovers the joint problem of \S\ref{sec:joint-constraints}.
 Introducing the same multipliers as in \S\ref{sec:joint-constraints}, the optimal slacks take the closed form $\smash{\slack_i = -\shift_i / \alpha}$, and substituting them back into the Lagrangian leads to the \emph{softened dual objective}
-\begin{equation}
-  % \jointdual_{\alpha}(\shift, \weight; \qq, \tcentroid) 
-  \jointdual_{\alpha}(\shift, \weight) 
-  = 
-  % \jointdual(\shift, \weight; \qq, \tcentroid) 
-  \jointdual(\shift, \weight) 
-  - 
+\begin{empheq}[box=\keybox]{equation}
+  % \jointdual_{\alpha}(\shift, \weight; \qq, \tcentroid)
+  \jointdual_{\alpha}(\shift, \weight)
+  =
+  % \jointdual(\shift, \weight; \qq, \tcentroid)
+  \jointdual(\shift, \weight)
+  -
   \frac{1}{\alpha} \sum\nolimits_i \pvol_i \norm{\shift_i}^2 ,
   \label{eq:regularized-dual}
-\end{equation}
+\end{empheq}
 which only adds a concave quadratic term on the shifts to the joint dual \eqref{eq:joint-dual}.
 The softened problem is thus again the \emph{unconstrained maximization of a concave function} over the shifts and weights.
-\revnote{New sentences (2026-11-28): the proximal reading and the role of the sites.}
-Since the shifts are the offsets $\smash{\shift_i = \dual_i - \qq_i}$ of the generators from the sites, the added term penalizes the distance from the generators to the sites, so that, by \eqref{eq:joint-dual-generators}, maximizing $\jointdual_\alpha$ is a proximal step on $\jointdual$ in the generators, centred at the sites \cite{Rockafellar1976Proximal}.
-Unlike for $\jointdual$, the sites therefore select the solution of the softened problem: among the partitions whose centroids approach $\tcentroid$, it favours those whose generators remain close to $\qq$.
-Placing the sites at the targets, $\qq \!=\! \tcentroid$, makes this penalty vanish exactly when the solution is a centroidal power diagram with centroids $\tcentroid$, so that it measures how far the solution is from such a diagram.
+% 
+% 
+% In particular, placing the sites at the targets $\qq \!=\! \tcentroid$ makes this penalty measures how far the solution is from a centroidal power diagram with centroids $\tcentroid$.
 
 Compared to \S\ref{sec:joint-constraints}, the penalty only modifies the shift derivatives of $\jointdual$.
 The weight gradient \eqref{eq:joint-gradient-weight} is unchanged, so the volumes remain exact at a maximizer, while the shift gradient \eqref{eq:joint-gradient-shift} becomes
@@ -213,17 +212,12 @@ The remaining perturbations change only the weights, along which the Hessian red
 Consequently, $\jointdual_{\alpha}$ is concave for any $\alpha \!>\! 0$ and admits a unique maximizer for {any} target centroids.
 
 While the maximizer of $\jointdual_\alpha$ always exists, the resulting partition is a power diagram only if its generators $\smash{\dual}$ remain pairwise distinct.
-We prove in Appendix~\ref{sec:appendix-softened-bound} that the generators remain pairwise distinct, so that the partition is a power diagram, whenever
-\begin{equation}
-  \alpha < \min_{i \neq j} \frac{\norm{\qq_i - \qq_j}}{\sqrt{\resid\,\bigl(1/\pvol_i + 1/\pvol_j\bigr)}} ,
-  \label{eq:regularized-distinct}
-\end{equation}
-where $\smash{\resid = \sum_i \pvol_i \norm{\centroid^0_i - \tcentroid_i}^2}$ is the residual between the prescribed centroids $\tcentroid$ and the centroids $\smash{\centroid^0}$ of the power diagram that maximizes $\dualenergy$ in \eqref{eq:volume-dual} with sites $\qq$ and prescribed volumes $\pvol$.
-This bound is sufficient but conservative, since it bounds the residual of each cell by the residual $\resid$ of all cells.
-Appendix~\ref{sec:appendix-softened-bound} also proposes a practical estimate of this bound, which is not guaranteed and serves as a baseline value of $\alpha$ in our experiments.
+In Appendix~\ref{sec:appendix-softened-bound}, we prove that this holds whenever $\alpha$ is below a bound proportional to the smallest distance between the sites and inversely proportional to the square root of the centroid residual of the volume-constrained power diagram of the sites.
+Additionally, we derive a less conservative estimate of this bound, which serves as a practical baseline value of $\alpha$ in our experiments.
 
-Moreover, observe that, at the maximizer, \eqref{eq:regularized-primal-cons} forces $\smash{\slack_i = \centroid_i \!-\! \tcentroid_i}$, and the optimal shifts follow from \eqref{eq:regularized-gradient-shift} as $\smash{\shift_i = \alpha\,(\tcentroid_i \!-\! \centroid_i)}$.
-The penalty in \eqref{eq:regularized-primal-obj} is thus the volume-weighted least-squares centroid residual $\smash{\alpha \sum_i \pvol_i \norm{\centroid_i - \tcentroid_i}^2}$, which resembles the residual of \citet{Bourne2025Inverting}, except that they weighted each cell by $\smash{\pvol_i^2}$ instead of $\pvol_i$.
+Moreover, our penalty resembles the direct centroid penalty of \citet{Bourne2025Inverting}.
+Indeed, at the maximizer, \eqref{eq:regularized-primal-cons} forces $\smash{\slack_i = \centroid_i \!-\! \tcentroid_i}$, and the optimal shifts follow from \eqref{eq:regularized-gradient-shift} as $\smash{\shift_i = \alpha\,(\tcentroid_i \!-\! \centroid_i)}$.
+The penalty in \eqref{eq:regularized-primal-obj} is thus the volume-weighted least-squares centroid residual $\smash{\alpha \sum_i \pvol_i \norm{\centroid_i - \tcentroid_i}^2}$, whereas they scaled the residual of each cell by $\smash{\pvol_i^2}$ instead of $\pvol_i$.
 While they minimized their residual through a non-convex search over the sites, we optimize ours through a concave maximization.
 % Our softened problem penalizes this same residual combined with the first term of \eqref{eq:regularized-primal-obj} through a concave maximization.
 % At the solution, we can further rearrange \eqref{eq:regularized-primal-obj}, up to a constant, as
@@ -241,6 +235,21 @@ Expanding the quantization error and dropping the terms independent of the parti
   \label{eq:regularized-projection}
 \end{equation}
 Therefore, maximizing $\jointdual_\alpha$ returns the partition whose centroids $\centroid$ are the closest to the \emph{pushed targets} $\smash{\tcentroid + \qq/\alpha}$ within $\achievable$ in the volume-weighted least-squares sense.
+Moreover, since the added term in \eqref{eq:regularized-dual} penalizes the distance from the generators to the sites, maximizing $\jointdual_\alpha$ is a proximal step on $\jointdual$ in the generators, centred at the sites \cite{Rockafellar1976Proximal}, which tends to the maximization of $\jointdual$ as $\alpha \!\to\! \infty$.
+
+% \revnote{Paragraph commented out (2026-12-03), not used in the experiments: iterated softening; tested in experiments/prox/run_prox.py.}
+% Lastly, since the added term in \eqref{eq:regularized-dual} penalizes the distance from the generators to the sites, maximizing $\jointdual_\alpha$ is a proximal step on $\jointdual$ in the generators, centred at the sites \cite{Rockafellar1976Proximal}.
+% Iterating this step, \ie moving the sites to the generators after each maximization, $\smash{\qq^{k+1} \!=\! \dual^k}$, recovers the solution of \S\ref{sec:joint-constraints} when it exists.
+% Since the optimal shifts are $\smash{\shift_i = \alpha\,(\tcentroid_i - \centroid_i)}$, each step adds the centroid residual to the pushed targets,
+% \begin{equation}
+%   \tcentroid + \tfrac{1}{\alpha}\,\qq^{k+1}
+%     = \bigl( \tcentroid + \tfrac{1}{\alpha}\,\qq^{k} \bigr) + \bigl( \tcentroid - \centroid^{k} \bigr) ,
+%   \label{eq:regularized-iteration}
+% \end{equation}
+% as in the method of multipliers on the centroid constraints.
+% For realizable targets, the residual vanishes and the iterates converge to a maximizer of $\jointdual$.
+% For unachievable targets, the residual converges instead to the shortest vector from $\achievable$ to $\tcentroid$, so the centroids converge to the closest achievable centroids while the sites drift away linearly, and a residual that stagnates at a nonzero value terminates the iteration.
+% For achievable but unrealizable targets, the residual still decreases, but only as the generators merge, since realizable centroids lie on the boundary of $\achievable$ (\S\ref{sec:background}); the bound of Appendix~\ref{sec:appendix-softened-bound}, evaluated at the current sites, detects this merging, and a single maximization of $\jointdual_\alpha$ with fixed sites remains the meaningful fit.
 % The generators of the resulting power diagram also follow from \eqref{eq:regularized-gradient-shift} as
 % \begin{equation}
 %   \dual_i = \qq_i + \shift_i = \alpha \Bigl( \tcentroid_i + \tfrac{1}{\alpha}\,\qq_i - \centroid_i \Bigr),
@@ -265,8 +274,7 @@ We first compare our results with \citet{Bourne2025Inverting, Bourne2026ConvexOr
 \paragraph{Link to \citet{Bourne2025Inverting}.}
 Our joint problem in \S\ref{sec:joint-constraints} is closely related to the inverse problem considered by \citet{Bourne2025Inverting}, which recovers a power diagram from the volumes and centroids of its cells.
 In their setting, the unknowns are the sites of the diagram, so the generators of the sought diagram and the sites used in the objective are the same.
-In our formulation, the unknowns are the multipliers, and the generators of our solution are the shifted sites $\dual$ of \eqref{eq:shifted-site}, which, by \eqref{eq:joint-dual-generators}, do not depend on the sites $\qq$.
-\revnote{Sentence revised (2026-11-28): the sites no longer appear as an independent input of the joint problem.}
+In our formulation, the unknowns are the multipliers, and the generators of our solution are the shifted sites $\dual$ of \eqref{eq:shifted-site}.
 % 
 The two formulations also handle the volume and centroid constraints differently.
 The objective gradient proposed by \citet{Bourne2025Inverting} equals the centroid residual only on the submanifold of weights that enforce the target volumes, so their characterization of solutions holds only once the volume constraints are satisfied, requiring every centroid update to be preceded by a weight solve.
@@ -276,8 +284,7 @@ For every value of the multipliers, the volume and centroid residuals are exactl
 % 
 Yet, the two formulations share the same solutions.
 At weights that enforce the volumes, $\jointdual$ reduces to their objective, up to a factor of two and an additive constant. % (Appendix~\ref{sec:appendix-regularized}).
-Therefore, our results generalize \citet{Bourne2025Inverting} by recovering their inverse problem when the volumes are enforced, while also admitting maximizations over the shifts with the weights held fixed, and the softened extension of \S\ref{sec:regularized-joint}, in which the sites set the centre of the penalty.
-\revnote{``Arbitrary sites'' removed (2026-11-28), since the sites do not affect the solution of the joint problem.}
+Therefore, our results generalize \citet{Bourne2025Inverting} by recovering their inverse problem when the volumes are enforced, while also admitting maximizations over the shifts with the weights held fixed, and the softened extension of \S\ref{sec:regularized-joint}, in which the sites set the center of the penalty.
 
 \paragraph{Link to \citet{Bourne2026ConvexOrder}.}
 The progression from \S\ref{sec:joint-constraints} to \S\ref{sec:regularized-joint} also relates to the subsequent work of \citet{Bourne2026ConvexOrder}.
@@ -298,7 +305,7 @@ While their method is solved by first-order iterations that each require a full 
 \citet[\S3.4]{Bourne2026ConvexOrder} call a power diagram \emph{reducible} when its cells can be grouped into the cells of a coarser power diagram, and characterize the irreducible diagrams by where their centroids lie among the exposed points of the set $\achievable$ of achievable centroids.
 However, their criterion cannot decide from the cells of a given diagram whether it is reducible.
 We provide such a criterion by relating reducibility to the Hessian null-space of $\jointdual$.
-As detailed in Appendix~\ref{sec:appendix-nullspace-reducible}, we show that, for a convex domain $\domain$, a power diagram is reducible if and only if the Hessian of $\jointdual$ has null-space modes beyond the global homotheties of \eqref{eq:joint-nullspace}, and we characterize these modes from the graph dual to the power diagram.
+We show in Appendix~\ref{sec:appendix-nullspace-reducible} that, for a convex domain $\domain$, a power diagram is reducible if and only if the Hessian of $\jointdual$ has null-space modes beyond the global homotheties of \eqref{eq:joint-nullspace}, and we characterize these modes from the graph dual to the power diagram.
 For generators in general position, a power diagram is reducible exactly when it has a \emph{cut cell}, \ie a cell whose removal disconnects the dual graph (Figure~\ref{fig:appendix-reducible}f--h).
 Without general position, reducibility may also arise from non-triangular cycles of the dual graph (Figure~\ref{fig:appendix-reducible}a--e).
 These additional modes are \emph{localized homotheties}, which apply a homothety to the lifted generators of only a part of the power diagram, and thus move the generators without changing the cells.

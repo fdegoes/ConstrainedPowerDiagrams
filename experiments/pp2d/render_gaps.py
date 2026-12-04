@@ -58,7 +58,9 @@ def load(path, alpha):
     a = np.loadtxt(path, delimiter=",", skiprows=1, usecols=(4, 5, 6, 0, 1, 9, 10, 8))
     u, w, x, c, V = a[:, 0:2], a[:, 2], a[:, 3:5], a[:, 5:7], a[:, 7]
     p = x + u
-    q = (p + alpha * c) / (1.0 + alpha)
+    # The sites of a G_alpha diagram from its shifts u = alpha (q - c); a diagram without shifts (F, or the
+    # initial diagram of a G_alpha run in frame 0) has its generators at the sites.
+    q = (p + alpha * c) / (1.0 + alpha) if np.any(u) else p
     return dict(p=p, lam=w + (u * u).sum(1), q=q, c=c, gap=np.linalg.norm(c - q, axis=1), h=np.sqrt(V.mean()))
 
 
@@ -158,8 +160,10 @@ def main():
             fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(9.6, 5.0))
             draw(ax0, ax1, fr, h, a.vmin, a.vmax, fr["q"][track], a.zoom, a.magnify)
             step = int(os.path.basename(f)[6:10])
-            ax0.set_title("%s   step %d   rms gap %.4f h, largest %.3f h" % (
-                a.title, step, np.sqrt(np.mean(fr["gap"] ** 2)) / h, fr["gap"].max() / h), fontsize=8, loc="left")
+            if a.title:
+                fig.suptitle(a.title, fontsize=9, x=0.125, ha="left")
+            ax0.set_title("step %d   rms gap %.4f h, largest %.3f h" % (
+                step, np.sqrt(np.mean(fr["gap"] ** 2)) / h, fr["gap"].max() / h), fontsize=8, loc="left")
             ax1.set_title("zoom: sites (squares), centroids (dots), gaps magnified x%g" % a.magnify, fontsize=8)
             sm = plt.cm.ScalarMappable(cmap=CMAP, norm=norm(a.vmin, a.vmax))
             fig.colorbar(sm, ax=[ax0, ax1], orientation="horizontal", fraction=0.04, pad=0.03,

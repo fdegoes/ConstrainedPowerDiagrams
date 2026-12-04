@@ -8,7 +8,7 @@
 \setcitestyle{nosort,square} % keep the source order (chronological) inside a \cite; acmart enables sorting by default
 
 %% --- ACM metadata ---------------------------------------------------------
-\acmSubmissionID{XXXX}      % TODO: SIGGRAPH 2027 submission ID
+\acmSubmissionID{papers\_1129}  % SIGGRAPH 2027 submission ID
 \setcopyright{none}
 \copyrightyear{2027}
 \acmYear{2027}
@@ -80,6 +80,13 @@
   \country{USA}}
 
 \begin{abstract}
+Power diagrams with prescribed cell volumes are computed efficiently by maximizing a concave function of their weights, but prescribing the centroids of the cells has remained far less tractable.
+We show that centroid constraints are as tractable as volume constraints.
+We give each centroid constraint a vector multiplier that shifts the site of its cell, so that the partition minimizing the Lagrangian is again a power diagram, now of the shifted sites.
+Power diagrams with prescribed centroids, alone or jointly with prescribed volumes, then maximize concave objectives with closed-form gradients and sparse Hessians, whose maximizers yield a unique power diagram whenever one exists, and softening the centroid constraints with a quadratic penalty gives a unique maximizer for any targets.
+We characterize the null-spaces of these Hessians from the dual graph of the diagram, which also decides whether a diagram is reducible.
+With a safeguarded Newton solver, we reconstruct power diagrams from realizable volumes and centroids in 2D and 3D to a tolerance that prior methods do not reach, and fit measured grain maps and foams.
+As an application to fluids, the softened objective sharpens the centroids of Power Particles, which then reaches the accuracy of the original method with a several times larger time step.
 \end{abstract}
 
 \maketitle
@@ -89,7 +96,7 @@
 \subfile{related}
 \subfile{background}
 \subfile{contributions}
-\subfile{flow}
+% \subfile{flow}  % Sec. 5 merged into results.tex (sec:results-flows) on 2026-12-04; last version flow_v17.tex
 \subfile{implementation}
 \subfile{results}
 \subfile{conclusion}
@@ -115,5 +122,7 @@
 % \subfile{appendix-bordered}  % bordered Newton step of the old constrained integrators (flow_v6.tex), commented out 2026-11-27
 % \subfile{appendix-distortion}
 \subfile{appendix-algorithms}
+
+% \input{pending-figures}  % empty since 2026-12-03
 
 \end{document}

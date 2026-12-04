@@ -34,7 +34,6 @@ The robustness of these Newton iterations hinges on the assembly of the sparse m
  % the facet coefficients of $\Nmat$ then grow, its quadratic model becomes unreliable, and the generators may merge, so that the cells no longer form a power diagram.
 We address these issues with three safeguards, namely a diagonal regularization of $\Nmat$, a pairing term in $\Nmat$ that shapes the direction of each step, and a truncation that bounds its length.
 The first two modify $\Nmat$ but not $\gvec$, while the third only shortens a step, so none of them changes the maximizer, only the path of the iterates.
-Algorithm~\ref{alg:hessian-reg} summarizes the assembly of $\Nmat$ with these safeguards.
 
 Using the cell sizes $\smash{r_i = \pvol_i^{1/d}}$ and their average $\smash{\bar{r} = (\lvert\domain\rvert / n)^{1/d}}$, the \emph{diagonal regularization} adds $\smash{\hreg\,\pvol_i\,r_i^2}$ to the diagonal shift entries and $\smash{\hreg\,\pvol_i}$ to the diagonal weight entries of each site $i$, with $\smash{\hreg \!=\! 10^{-3}}$.
 % , and bounds the generator distances in the facet coefficients of $\Nmat$ below by $\hreg\,\bar{r}$.
@@ -55,7 +54,10 @@ Lastly, the \emph{truncation} bounds how much a step shrinks a dual edge.
 With $d_{ij}$ and $\mathbf{e}_{ij}$ of the current diagram fixed, we measure each dual edge $ij$ after a step $t\,\delta\mathbf{z}$ by its stretch $\smash{s_{ij}(t) = (\dual_j(t) \!-\! \dual_i(t))\tr\mathbf{e}_{ij} / d_{ij}}$, with the generators $\smash{\dual(t) \!=\! \qq \!+\! \shift \!+\! t\,\delta\shift}$ after the step. %, so that $s_{ij}$ is affine in $t$ and equals $1$ at $t \!=\! 0$.
 We then shorten each step to the largest $t \!\le\! 1$ for which every $s_{ij}(t) \!\ge\! 1/2$, akin to the fraction-to-the-boundary rule of interior-point methods \cite{Nocedal2006}.
 Since these safeguards only change the path of the iterates, they cannot prevent a collapse that the objective itself drives.
-When the supremum of $\jointdual_\alpha$ is only approached as two generators merge, \eg for $\alpha$ far above the bound \eqref{eq:regularized-distinct} on unrealizable targets, the truncation slows this collapse to a geometric approach, and the solve ends at its iteration limit rather than at a degenerate diagram.
+% 
+Algorithm~\ref{alg:hessian-reg} summarizes the assembly of $\Nmat$ with these safeguards.
+% 
+% When the supremum of $\jointdual_\alpha$ is only approached as two generators merge, \eg for $\alpha$ far above the bound \eqref{eq:regularized-distinct} on unrealizable targets, the truncation slows this collapse to a geometric approach, and the solve ends at its iteration limit rather than at a degenerate diagram.
 
 When solving for $\jointdual$, we complement these safeguards with a \emph{coarse correction} for targets that require a large but smooth displacement of the generators, as in the anisotropic cases of Fig.~\ref{fig:synthetic-gallery}.
 Along such displacements, the curvature of $\jointdual$ is orders of magnitude smaller than along local ones, while the pairing term penalizes the small changes they make to every short dual edge, so that the damped steps stall far from the maximizer.
@@ -72,6 +74,21 @@ The resulting step is damped, truncated and accepted as in Algorithm~\ref{alg:lm
 We only take it when the iterations stall, \ie when the residual of \eqref{eq:results-termination} has not halved over the last $5$ iterations, and when its predicted increase is more than twice the actual increase of the last damped step, in which case it replaces that step; if it is rejected, the damped step is taken instead.
 \revnote{New paragraph (2026-12-04): the coarse correction, \texttt{DualSolver::Parameters::\_coarseGridSize} (on for $\jointdual$ only, off in the integrators of \S\ref{sec:flow}).}
 \incnote{On Linux: it fixed every OVT failure tested (14 cases, $R = 4$--$8$, $n$ up to 6952, each in one attempt), and among the 120 seed-1 uniform and Voronoi cases it triggers only on one ($n = 6952$, Voronoi, high noise: 59 to 63 iterations). Update with the Mac benchmark run.}
+
+\paragraph{Free surface}
+For fluids with a free surface, we follow \citet{Levy2022PartialOT} and clip each cell by the ball of radius $\smash{\sqrt{\combweight_i}}$ about its generator,
+\begin{equation}
+  \cell_i = \Bigl\{ \xx \in \domain : \norm{\xx - \dual_i}^2 - \combweight_i \leq \min\bigl(0, \min_{j \neq i} \norm{\xx - \dual_j}^2 - \combweight_j\bigr) \Bigr\} ,
+  \label{eq:flow-free-surface-cell}
+\end{equation}
+so that the air acts as a site whose power distance is zero everywhere.
+On the sphere that bounds its ball, the power distance of a cell vanishes like the one of the air, so the derivatives of $\dualenergy$ and $\jointdual_\alpha$ keep their form, each piece of free surface contributing like a facet with the distance between the generators replaced by the radius $\smash{\sqrt{\combweight_i}}$.
+We compute these cells exactly in 2D and 3D.
+By the divergence theorem, the moments of a polytope $\cell$ intersected with a ball $B$ centered at the generator reduce to integrals over its boundary, $\smash{\int_{\cell \cap B} g = \frac{1}{d + k} \int_{\partial (\cell \cap B)} (\xx \cdot \nrm)\, g}$ for $g$ homogeneous of degree $k$, where $\xx \cdot \nrm$ is the plane distance on each face and the radius on the sphere.
+Each face of $\cell$ meets $B$ in a polygon intersected with a disk, which we integrate in the plane of the face as in 2D, and the patch of sphere inside $\cell$ is the signed sum, over the faces, of the cones from the center through the face minus those through its intersection with the disk, whose solid angles and first and second moments have closed forms on spherical triangles and circular sectors.
+Unlike a polyhedral approximation of the ball, this keeps the gradient and the Hessian of $\dualenergy$ and $\jointdual_\alpha$ exact, so that the Newton solves converge as in 2D.
+\revnote{New paragraph (2026-12-04): src/core/sphereClip.h; tests/testFreeSurface.cpp checks closed forms, additivity and the derivatives in 3D.}
+\incnote{PCG (src/core/spdSolver.h, --linear-solver pcg): add one sentence if the Linux calibration keeps it for the 3D runs (Mac, 100k drop: PP$_0$ 4--8\,s per frame against 35--50\,s, PP$_8$ 12--18\,s against about 25\,min).}
 
 % Finally, if a solve does not converge within its iteration limit ($100$ iterations), or no step is accepted, we restart it from its initial multipliers with $R$ doubled, up to three times, and keep the converged attempt or, if none converges, the one with the smallest residual. The restart goes back to the initial multipliers rather than continuing from the last iterate with a larger $R$, since the pairing term mostly acts on the early iterations, which decide whether close generators approach each other, while the last iterate of a failed attempt is typically one where no step can be accepted.
 

@@ -4,7 +4,7 @@
 #include "core/jointDual.h"
 #include "core/lineSearch.h"
 #include "core/shiftedDiagram.h"
-#include "core/sparseCholesky.h"
+#include "core/spdSolver.h"
 
 #include <Eigen/Core>
 
@@ -58,7 +58,7 @@ public:
         LineSearchFailed,     // no increase after maxHalvings (F)
         DampingFailed,        // no accepted step after maxRejections, or mu
                               // above maxDamping
-        FactorizationFailed,  // Cholesky of N failed
+        FactorizationFailed,  // Cholesky of N failed (or, with Pcg, its preconditioner or solve)
         InvalidInput,         // bad sizes or values, or geogram failure
     };
 
@@ -131,6 +131,13 @@ public:
         int    _coarseStallWindow = 5;
         double _coarseStallFactor = 0.5;
         double _coarseGainRatio = 2.0;
+        // The linear solves of the Newton steps: sparse Cholesky (exact), or
+        // conjugate gradients preconditioned by an incomplete Cholesky
+        // factorization (SpdSolver), to the relative residual pcgTolerance
+        // (an inexact Newton step), at most pcgMaxIterations iterations.
+        SpdSolver::Kind _linearSolver = SpdSolver::Kind::Cholesky;
+        double          _pcgTolerance = 1e-3;
+        int             _pcgMaxIterations = 1000;
         LineSearch::Parameters _lineSearch;  // VolumeSolver
         Damping                _damping;     // the other solvers
         // Optional progress log (one line per iteration).
@@ -148,6 +155,7 @@ public:
         Status         _status = Status::InvalidInput;
         int            _iterations = 0;
         int            _numBuilds = 0;  // power diagrams built (trial points)
+        int            _pcgIterations = 0;  // conjugate-gradient iterations (Pcg linear solves)
         // Power diagrams built by earlier attempts of the same solve
         // (JointSolver restarts), for observers that count builds.
         int            _previousBuilds = 0;
@@ -185,7 +193,7 @@ public:
 protected:
     int          _buildOffset = 0;           // Result::_previousBuilds of the next solve
     bool         _coarseAllowed = false;     // Parameters::_coarseGridSize applies (JointSolver)
-    using Cholesky = SparseCholesky;
+    using Cholesky = SpdSolver;
 
     // Maximizes dual from z (the solution, or the last accepted iterate, on
     // return). useLineSearch selects the line search instead of
@@ -290,6 +298,7 @@ public:
         double alpha,
         std::vector<double>& shifts,
         std::vector<double>& weights);
+
 };
 
 // Maximizes the centroid dual G (latex/contributions.tex, eq:joint-dual with the weights held fixed)

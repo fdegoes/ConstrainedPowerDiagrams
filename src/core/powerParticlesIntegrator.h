@@ -75,6 +75,11 @@ private:
     // The diagram of the step from the G_alpha solve at the sites (IntegratorOptions::_gaDiagram); the
     // shifts and weights of the state are set to the solve's.
     bool _SolveGaDiagram(ParticleState& state, ShiftedDiagram& diagram, Result& res) const;
+    // The diagram of the step from the F solve at the sites (IntegratorOptions::_fDiagram), warm-started
+    // from the power weights of the state, then from zero weights; no shifts. Adds to res._iterations.
+    bool _SolveFDiagram(ParticleState& state, ShiftedDiagram& diagram, Result& res) const;
+    // The last fallback (IntegratorOptions::_fallback): shifts 0, the default weights, no solve.
+    bool _ResetDiagram(ParticleState& state, ShiftedDiagram& diagram, Result& res) const;
     // Pressure solve and velocity update (step 2).
     bool _ApplyPressure(const ShiftedDiagram& diagram, ParticleState& state, double dt, Result& res) const;
     // Advection (step 3).

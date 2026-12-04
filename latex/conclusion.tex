@@ -5,4 +5,17 @@
 \section{Conclusion}
 \label{sec:conclusion}
 
+\revnote{Written on 2026-12-04 from the outline latex/outline\_2026-12-04.md; the last three sentences take the place of the Discussion of the former Sec.~5 (flow\_v17.tex).}
+We have shown that power diagrams with prescribed centroids, alone or jointly with prescribed volumes, are the maximizers of concave objectives whose multipliers shift the sites, so that Newton's method computes them as efficiently as volume-constrained diagrams.
+The null-spaces of their Hessians, which we characterized from the dual graph of the diagram, explain when the generators are not unique and decide whether a diagram is reducible, while the softened objective has a unique maximizer for any targets and fits data that no power diagram realizes.
+
+Our formulation has limitations.
+The exact objective has a maximizer only for realizable data, which form a thin subset of the achievable targets, so that measured data require the softened objective, whose stiffness is bounded by the distinctness of the generators and, in practice, by the convergence of its maximization.
+In Power Particles, the sharpened centroids cost $2.5$ to $3$ times more per step, which a larger time step only partly recovers.
+
+The softened objective also applies to the variational counterpart of Power Particles \cite{Gallouet2018Lagrangian}, where it keeps the scheme explicit, symplectic and time-reversible, with a time step bounded by $2\,\varepsilon / \sqrt{1 + \alpha}$ for the time scale $\varepsilon$ of its potential.
+As $\alpha \!\to\! \infty$, the particles would become exact centroids of their cells, but in our tests such constrained dynamics stopped when generators of neighbouring cells merged, so that a finite stiffness remains necessary.
+Finally, the same multipliers extend to entropy-regularized transport, which suggests adding sharpened centroids to the particle-grid transfers of Power PIC \cite{Qu2022PowerPIC}.
+\incnote{The GM time-step bound and the exact-centroid tests are from the former Sec.~5 (flow\_v17.tex, eq:softened-time-step and the paragraph ``Exact centroids'', whose runs were deleted); check the Power PIC description against \citet{Qu2022PowerPIC}.}
+
 \end{document}
