@@ -1,0 +1,10 @@
+% !TEX root = main.tex
+% options.tex --- read by main.tex and supplemental.tex.
+%
+% Where the appendices go (the files appendix-*.tex are the same in both cases):
+%   \appendicesinpapertrue   in the paper, after the references (journal-only submission)
+%   \appendicesinpaperfalse  in the supplemental material, numbered S1, S2, ... (at most nine pages
+%                            without appendices: eligible for the conference track as well)
+% Compile main.tex, then supplemental.tex, then main.tex again (cross-references through xr).
+\newif\ifappendicesinpaper
+\appendicesinpaperfalse

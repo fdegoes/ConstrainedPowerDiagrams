@@ -22,12 +22,10 @@ We follow this line of work, with the centroids as additional constraints and th
 \citet{Gallouet2018Lagrangian} proposed a variational counterpart for the Euler equations, in which a penalty pulls each particle towards the centroid of its cell.
 Subsequent works handled free surfaces \cite{Levy2022PartialOT, PlateauHolleville2026MorePower} and particle-grid transfers \cite{Qu2022PowerPIC}, also for inelastic flows \cite{Qu2023PowerPlastics}.
 We keep the scheme of Power Particles and only replace the diagram of each step.
-\revnote{Paragraph revised on 2026-12-04: the sentence on constrained Lagrangian integrators and SHAKE was a leftover of the deleted constrained integrator.}
 
 \paragraph{Centroid constraints.}
 In materials science, polycrystals are commonly modeled by power diagrams fitted to measured grain volumes and centroids \cite{Lyckegaard2011Laguerre, Quey2018Optimal, Spettl2016Fitting, Petrich2019Reconstruction, Alpers2023GrainMaps}, or by their anisotropic generalizations \cite{Alpers2015Generalized}.
 These fits minimize the misassigned voxels \cite{Spettl2016Fitting} or the volume and centroid errors \cite{Petrich2019Reconstruction, Quey2018Optimal} over the generators and weights by the cross-entropy method or derivative-free searches, solve linear programs over the voxels \cite{Alpers2023GrainMaps}, or place the generators at the measured centroids \cite{Teferra2018Direct}.
-\incnote{Methods of the older fits as described by \citet{Bourne2025Inverting} (pp.~842--843); the original papers are not in bib/.}
 \citet{Bourne2025Inverting} showed that these volumes and centroids determine a power diagram uniquely, and recovered it by minimizing a non-convex centroid residual over the sites.
 \citet{Bourne2026ConvexOrder} then showed that the centroids achievable with prescribed volumes form a convex set, a continuous counterpart of the gravity bodies of \citet{Brieden2012GravityBodies}, whose exposed points are the centroids of power diagrams.
 They fitted targets by projecting dilated targets onto this set with Frank--Wolfe iterations, and characterized the irreducible diagrams, which admit no coarser power diagram whose cells are unions of theirs.

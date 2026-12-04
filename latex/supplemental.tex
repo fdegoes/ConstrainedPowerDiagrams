@@ -40,7 +40,7 @@
 \makeatother
 \input{figures/nullspace-styles}
 \usepackage{xspace}    % smart trailing space for \ie / \eg
-% (no subfiles: one file)
+\usepackage{subfiles}  % the appendix files
 \usepackage{algorithm}      % pseudocode (appendix; also bourne_algos.tex)
 \usepackage{algpseudocode}
 \usepackage{float}        % [H] placement keeps the appendix algorithms in order
@@ -62,6 +62,7 @@
 \newtheorem{corollary}{Corollary}[section]
 
 %% --- Custom notation ------------------------------------------------------
+\input{options}
 \input{alias}
 
 %% --- Front matter ---------------------------------------------------------
@@ -73,7 +74,29 @@
 \maketitle
 
 \revnote{Assembled on 2026-12-04 from the former Sec.~5 (flow\_v17.tex) and the former subsection ``Incompressible Flows'' of the Results (results\_backup-2026-12-04.tex), which the paper replaces by its \S6.3. References to the paper resolve through the xr package (compile main.tex first). The labels inside the moved text still point to their old names; check them against the paper before submission.}
-This document collects the experiments and derivations on fluids that the paper summarizes in its section on Power Particles: the variational counterpart of Power Particles with the softened objective (GM$_\alpha$), the constrained limit $\alpha \to \infty$, and the full sweeps, long runs and free-surface results.
+\ifappendicesinpaper\else
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\theequation}{S\arabic{equation}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thealgorithm}{S\arabic{algorithm}}
+\fi
+This document collects \ifappendicesinpaper\else the appendices of the paper (Sec.~\ref{sec:appendix-prelim}--\ref{sec:appendix-algorithms}) and \fi the experiments and derivations on fluids that the paper summarizes in its section on Power Particles: the variational counterpart of Power Particles with the softened objective (GM$_\alpha$), the constrained limit $\alpha \to \infty$, and the full sweeps, long runs and free-surface results.
+
+\ifappendicesinpaper\else
+\raggedbottom
+\subfile{appendix-prelim}
+\subfile{appendix-joint}
+\subfile{appendix-concavity}
+\subfile{appendix-nullspace}
+\subfile{appendix-reducible}
+\subfile{appendix-softened-bound}
+\section{Algorithms}
+\label{sec:appendix-algorithms}
+\subfile{appendix-algorithms}
+\fi
+\subfile{results-supp}
+\providecommand{\algwrap}[1]{\parbox[t]{0.72\linewidth}{\raggedright #1}}
 
 \section{Variational Power Particles}
 \label{sec:supp-gm}

@@ -35,19 +35,9 @@ By the triangle inequality, the generators then verify
   \end{aligned}
 \end{equation}
 so $\dual_i \!\neq\! \dual_j$ whenever the right-hand side is positive.
-Requiring this for every pair $i \!\neq\! j$ yields the bound
-\begin{equation}
-  \alpha < \min_{i \neq j} \frac{\norm{\qq_i - \qq_j}}{\sqrt{\resid\,\bigl(1/\pvol_i + 1/\pvol_j\bigr)}} ,
-  \label{eq:regularized-distinct}
-\end{equation}
-under which the maximizer of $\jointdual_\alpha$ is a power diagram.
+Requiring this for every pair $i \!\neq\! j$ yields the bound \eqref{eq:regularized-distinct}, under which the maximizer of $\jointdual_\alpha$ is a power diagram.
 
 This bound is conservative, since it bounds the residual of each cell by the residual $\resid$ of all cells.
-In our experiments, however, the volume constraints rarely let the residual of one cell move distant cells, so replacing $\resid$ by the residuals of the two cells of each pair yields the practical estimate
-\begin{equation}
-  \alpha < \min_{i \neq j} \frac{\norm{\qq_i - \qq_j}}{\norm{\centroid^0_i - \tcentroid_i} + \norm{\centroid^0_j - \tcentroid_j}} ,
-  \label{eq:regularized-practical}
-\end{equation}
-which is not guaranteed, but for which every solve of our experiments converged, while a larger $\alpha$ often converged as well and brought the centroids closer to their targets.
+In our experiments, however, the volume constraints rarely let the residual of one cell move distant cells, so replacing $\resid$ by the residuals of the two cells of each pair yields the practical estimate \eqref{eq:regularized-practical}, which is not guaranteed, but for which every solve of our experiments converged, while a larger $\alpha$ often converged as well and brought the centroids closer to their targets.
 
 \end{document}

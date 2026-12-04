@@ -13,7 +13,7 @@ Second, we clip each cell independently against only the simplices of a mesh of 
 Unlike \citet{Yan2009RVD}, which intersect the cells with the mesh by propagating across adjacent simplices and neighboring cells, our clipping needs no propagation over the domain mesh, so that it clips every piece of a cell exactly once, while still supporting non-convex domains.
 The clipped cells give the volumes, centroids, and facet moments needed by the gradient \eqref{eq:joint-gradient} and the Hessian \eqref{eq:joint-hessian}, computed in parallel over the cells with standard C++ threads.
 
-We maximize a chosen objective, either $\jointdual$ in \eqref{eq:joint-gradient} or $\jointdual_\alpha$ in \eqref{eq:regularized-gradient-shift}, with Newton's method (Algorithm~\ref{alg:newton}), whose steps are damped as in the Levenberg--Marquardt method \cite[\S10.3]{Nocedal2006} (Algorithm~\ref{alg:lm-step}).
+We maximize a chosen objective, either $\jointdual$ in \eqref{eq:joint-gradient} or $\jointdual_\alpha$ in \eqref{eq:regularized-gradient-shift}, with Newton's method (\appalgref{alg:newton}), whose steps are damped as in the Levenberg--Marquardt method \cite[\S10.3]{Nocedal2006} (\appalgref{alg:lm-step}).
 To do so, we denote the gradient vector by $\smash{\gvec \!=\! (\gvec^\shift_i, g^\weight_i)_i}$ and its negated Hessian matrix by $\Nmat$.
 Stacking the shifts and weights into $\smash{\mathbf{z} \!=\! (\shift, \weight)}$, each damped Newton step solves $(\Nmat + \mu \operatorname{diag}\Nmat)\,\delta\mathbf{z} \!=\! \gvec$, where the damping $\mu$ follows the update of \citet{Nielsen1999Damping}.
 More concretely, we start with $\smash{\mu \!=\! 10^{-3}}$ and measure each step by the gain ratio $\varrho$ between the actual increase of the objective versus the increase $\smash{\gvec\tr\delta\mathbf{z} - \tfrac{1}{2}\,\delta\mathbf{z}\tr\Nmat\,\delta\mathbf{z}}$ predicted by its quadratic model.
@@ -55,11 +55,11 @@ With $d_{ij}$ and $\mathbf{e}_{ij}$ of the current diagram fixed, we measure eac
 We then shorten each step to the largest $t \!\le\! 1$ for which every $s_{ij}(t) \!\ge\! 1/2$, akin to the fraction-to-the-boundary rule of interior-point methods \cite{Nocedal2006}.
 Since these safeguards only change the path of the iterates, they cannot prevent a collapse that the objective itself drives.
 % 
-Algorithm~\ref{alg:hessian-reg} summarizes the assembly of $\Nmat$ with these safeguards.
+\appalgref{alg:hessian-reg} summarizes the assembly of $\Nmat$ with these safeguards.
 % 
 % When the supremum of $\jointdual_\alpha$ is only approached as two generators merge, \eg for $\alpha$ far above the bound \eqref{eq:regularized-distinct} on unrealizable targets, the truncation slows this collapse to a geometric approach, and the solve ends at its iteration limit rather than at a degenerate diagram.
 
-When solving for $\jointdual$, we complement these safeguards with a \emph{coarse correction} for targets that require a large but smooth displacement of the generators, as in the anisotropic cases of Fig.~\ref{fig:synthetic-gallery}.
+When solving for $\jointdual$, we complement these safeguards with a \emph{coarse correction} for targets that require a large but smooth displacement of the generators, as in the anisotropic cases of \suppfigref{fig:synthetic-gallery}.
 Along such displacements, the curvature of $\jointdual$ is orders of magnitude smaller than along local ones, while the pairing term penalizes the small changes they make to every short dual edge, so that the damped steps stall far from the maximizer.
 We thus also consider steps whose shifts are restricted to smooth fields $\delta\shift = \mathrm{P}\,\mathbf{a}$, spanned by the bilinear (trilinear in 3D) hat functions of a grid with $m \!=\! 8$ cells per axis over the bounding box of the targets, evaluated at the targets $\tcentroid_i$, with $k = d\,(m+1)^d$ coefficients $\mathbf{a}$.
 With the blocks of $\Nmat$ assembled without the pairing term, we eliminate the weights through the weight block $\Nmat_{\weight\weight}$ by choosing $\smash{\delta\weight = \Nmat_{\weight\weight}^{-1}(\gvec^\weight - \Nmat_{\weight\shift}\mathrm{P}\,\mathbf{a})}$, which maximizes the quadratic model for fixed $\mathbf{a}$, and obtain the $k \times k$ system $\mathrm{S}\,\mathbf{a} = \mathbf{r}$ with
@@ -70,10 +70,8 @@ With the blocks of $\Nmat$ assembled without the pairing term, we eliminate the 
   \label{eq:results-coarse}
 \end{equation}
 Its cost is one sparse factorization of the $n \times n$ weight block, $k$ triangular solves, and one dense $k \times k$ solve.
-The resulting step is damped, truncated and accepted as in Algorithm~\ref{alg:lm-step}, with a damping of its own (Algorithm~\ref{alg:coarse-step}).
+The resulting step is damped, truncated and accepted as in \appalgref{alg:lm-step}, with a damping of its own (\appalgref{alg:coarse-step}).
 We only take it when the iterations stall, \ie when the residual of \eqref{eq:results-termination} has not halved over the last $5$ iterations, and when its predicted increase is more than twice the actual increase of the last damped step, in which case it replaces that step; if it is rejected, the damped step is taken instead.
-\revnote{New paragraph (2026-12-04): the coarse correction, \texttt{DualSolver::Parameters::\_coarseGridSize} (on for $\jointdual$ only, off in the integrators of \S\ref{sec:flow}).}
-\incnote{On Linux: it fixed every OVT failure tested (14 cases, $R = 4$--$8$, $n$ up to 6952, each in one attempt), and among the 120 seed-1 uniform and Voronoi cases it triggers only on one ($n = 6952$, Voronoi, high noise: 59 to 63 iterations). Update with the Mac benchmark run.}
 
 \paragraph{Free surface}
 For fluids with a free surface, we follow \citet{Levy2022PartialOT} and clip each cell by the ball of radius $\smash{\sqrt{\combweight_i}}$ about its generator,
@@ -87,8 +85,6 @@ We compute these cells exactly in 2D and 3D.
 By the divergence theorem, the moments of a polytope $\cell$ intersected with a ball $B$ centered at the generator reduce to integrals over its boundary, $\smash{\int_{\cell \cap B} g = \frac{1}{d + k} \int_{\partial (\cell \cap B)} (\xx \cdot \nrm)\, g}$ for $g$ homogeneous of degree $k$, where $\xx \cdot \nrm$ is the plane distance on each face and the radius on the sphere.
 Each face of $\cell$ meets $B$ in a polygon intersected with a disk, which we integrate in the plane of the face as in 2D, and the patch of sphere inside $\cell$ is the signed sum, over the faces, of the cones from the center through the face minus those through its intersection with the disk, whose solid angles and first and second moments have closed forms on spherical triangles and circular sectors.
 Unlike a polyhedral approximation of the ball, this keeps the gradient and the Hessian of $\dualenergy$ and $\jointdual_\alpha$ exact, so that the Newton solves converge as in 2D.
-\revnote{New paragraph (2026-12-04): src/core/sphereClip.h; tests/testFreeSurface.cpp checks closed forms, additivity and the derivatives in 3D.}
-\incnote{PCG (src/core/spdSolver.h, --linear-solver pcg): add one sentence if the Linux calibration keeps it for the 3D runs (Mac, 100k drop: PP$_0$ 4--8\,s per frame against 35--50\,s, PP$_8$ 12--18\,s against about 25\,min).}
 
 % Finally, if a solve does not converge within its iteration limit ($100$ iterations), or no step is accepted, we restart it from its initial multipliers with $R$ doubled, up to three times, and keep the converged attempt or, if none converges, the one with the smallest residual. The restart goes back to the initial multipliers rather than continuing from the last iterate with a larger $R$, since the pairing term mostly acts on the early iterations, which decide whether close generators approach each other, while the last iterate of a failed attempt is typically one where no step can be accepted.
 

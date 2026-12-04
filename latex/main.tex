@@ -62,7 +62,10 @@
 \newtheorem{corollary}{Corollary}[section]
 
 %% --- Custom notation ------------------------------------------------------
+\input{options}
 \input{alias}
+\usepackage{xr}  % references into the supplemental material (supplemental.aux), with the prefix S-
+\externaldocument[S-]{supplemental}
 
 %% --- Front matter ---------------------------------------------------------
 \begin{document}
@@ -105,7 +108,8 @@ As an application to fluids, the softened objective sharpens the centroids of Po
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
 
-%% --- Appendix -------------------------------------------------------------
+%% --- Appendix (options.tex) ------------------------------------------------
+\ifappendicesinpaper
 \appendix
 % Let the columns of the appendices end short rather than spreading their
 % slack between the [H] algorithms and the displays (acmart's \flushbottom).
@@ -122,6 +126,7 @@ As an application to fluids, the softened objective sharpens the centroids of Po
 % \subfile{appendix-bordered}  % bordered Newton step of the old constrained integrators (flow_v6.tex), commented out 2026-11-27
 % \subfile{appendix-distortion}
 \subfile{appendix-algorithms}
+\fi
 
 % \input{pending-figures}  % empty since 2026-12-03
 
