@@ -40,7 +40,7 @@ import numpy as np  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
-BIN = os.path.join(ROOT, "build", "runPP2D")
+BIN = os.environ.get("PP_RUNPP2D", os.path.join(ROOT, "build", "runPP2D"))  # PP_RUNPP2D: another build (e.g. build-det, detblas)
 INPUTS = os.path.join("experiments", "pp2d", "yesweights")
 FLOWS = {"uniform": "uniform_5k_4vort_centroidal.pp", "band": "band2_5k_4vort_centroidal.pp",
          "radial": "radial_5k_4vort_centroidal.pp"}
