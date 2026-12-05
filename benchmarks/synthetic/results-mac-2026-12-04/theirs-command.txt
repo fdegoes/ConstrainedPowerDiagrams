@@ -1,0 +1,1 @@
+/Users/fernando/Documents/Projects/PowerElasticity/external/bourne/.venv/bin/python benchmarks/synthetic/run_theirs.py --volumes uniform voronoi --seeds 1 --method fw subgrad slsqp --out benchmarks/synthetic/results-mac-2026-12-04 --ours benchmarks/synthetic/results-mac-2026-12-04/ours.csv

@@ -1,0 +1,21 @@
+== fw practical (cap 1800 s, load 6.46)
+fw       practical   own rule              13 it     0.284 s  vol 3.0e-14  shift 3.4e-02  fit median 0.085 max 1.230
+== fw theirs (cap 1800 s, load 6.46)
+fw       theirs      own rule             401 it     9.529 s  vol 2.6e-09  shift 1.8e-01  fit median 0.037 max 0.622
+== subgrad practical (cap 1800 s, load 6.22)
+subgrad  practical   own rule              73 it     0.509 s  vol 3.9e-14  shift 7.1e-04  fit median 0.085 max 1.230
+== subgrad theirs (cap 1800 s, load 6.22)
+subgrad  theirs      own rule             424 it     3.953 s  vol 2.6e-09  shift 8.7e-02  fit median 0.037 max 0.622
+== slsqp none (cap 1800 s, load 6.56)
+slsqp    none        time cap             421 it  1801.110 s  vol 6.1e-14  shift -  fit median 0.048 max 2.971
+total 1836 s
+| ours | bound 0.01522 | converged | 3 | 11 | 0.00974 (min 0.00931, 10 runs) | 3.9e-09 | 3.2e-09 | it 3, 0.00958 s | - | 0.117 | 1.552 |
+| ours | practical 0.9381 | converged | 6 | 14 | 0.0132 (min 0.0127, 10 runs) | 2.2e-13 | 1.9e-13 | it 6, 0.0126 s | - | 0.085 | 1.230 |
+| ours | practical10 9.476 | failed: damping failed | 99 | 137 | 0.134 (min 0.132, 10 runs) | 4.9e-02 | 1.1e-01 | - | - | 0.037 | 0.598 |
+| ours | theirs 9 | failed: damping failed | 87 | 141 | 0.134 (min 0.133, 10 runs) | 8.1e-02 | 9.2e-02 | - | - | 0.037 | 0.623 |
+| fw | practical 0.9381 | own rule | 13 | 14 | 0.284 | 3.0e-14 | 3.4e-02 | - | it 13, 0.284 s, shift 3.4e-02 | 0.085 | 1.230 |
+| fw | theirs 9 | own rule | 401 | 402 | 9.53 | 2.6e-09 | 1.8e-01 | - | it 401, 9.53 s, shift 1.8e-01 | 0.037 | 0.622 |
+| subgrad | practical 0.9381 | own rule | 73 | 73 | 0.509 | 3.9e-14 | 7.1e-04 | - | it 73, 0.509 s, shift 7.1e-04 | 0.085 | 1.230 |
+| subgrad | theirs 9 | own rule | 424 | 424 | 3.95 | 2.6e-09 | 8.7e-02 | - | it 424, 3.95 s, shift 8.7e-02 | 0.037 | 0.622 |
+| slsqp | none - | time cap | 421 | 205035 | 1.8e+03 | 6.1e-14 | - | - | not met | 0.048 | 2.971 |
+wrote /Users/fernando/Documents/Projects/PowerElasticity/benchmarks/bourne/results/ebsd-own-mac-2026-12-04/results.csv and summary.md

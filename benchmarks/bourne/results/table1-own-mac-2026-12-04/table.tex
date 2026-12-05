@@ -1,0 +1,16 @@
+% benchmarks/bourne/run_table1.py: rows of tab:realizable, generated 2026-12-05 11:00 on dynasty
+% columns: benchmark & method & iterations & time (s) & volume & centroid & met
+% time: wall seconds, excluding the evaluations of rule 3; residuals of rule 3 at the last iterate;
+% met: both residuals <= 1e-8
+    Voronoi                & our $\jointdual$                           & 7 & 0.00176 & $9.7{\times}10^{-9}$ & $4.7{\times}10^{-9}$ & \cmark \\
+                           & Bourne 2025                                & 261 & 1.12 & $1.0{\times}10^{-14}$ & $6.1{\times}10^{-4}$ & \xmark \\
+                           & Bourne 2026 FW                             & 456 & 1.27 & $5.0{\times}10^{-13}$ & $3.5{\times}10^{-3}$ & \xmark \\
+    % Voronoi subgrad: stopped by its iteration cap
+                           & Bourne 2026 subgrad.                       & 600 & 2.26 & $7.6{\times}10^{-13}$ & $2.5{\times}10^{-1}$ & \xmark \\
+    cross                  & our $\jointdual$                           & 25 & 0.119 & $8.2{\times}10^{-11}$ & $2.0{\times}10^{-10}$ & \cmark \\
+    % cross slsqp: stopped by its time cap
+                           & Bourne 2025                                & 68 & 1803 & $2.8{\times}10^{-13}$ & $1.9{\times}10^{-1}$ & \xmark \\
+    % cross fw: stopped by its iteration cap
+                           & Bourne 2026 FW                             & 1000 & 31.2 & $1.5{\times}10^{-8}$ & $4.8{\times}10^{-1}$ & \xmark \\
+    % cross subgrad: stopped by its iteration cap
+                           & Bourne 2026 subgrad.                       & 600 & 18.5 & $3.6{\times}10^{-12}$ & $4.9{\times}10^{-1}$ & \xmark \\

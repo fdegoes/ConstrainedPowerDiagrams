@@ -8,11 +8,12 @@
 We evaluate our objectives on three tasks: the reconstruction of power diagrams from realizable volumes and centroids (\S\ref{sec:results-inverse}), the fitting of data that no power diagram realizes (\S\ref{sec:results-fitting}), and the sharpening of the centroids of Power Particles (\S\ref{sec:results-flows}).
 
 \paragraph{Machine}
-All timings were measured on one virtual machine, a KVM guest with 15 logical CPUs of an AMD EPYC 7763 host, 111 GB of memory, and AlmaLinux 9.6 (Linux 5.14), unless stated otherwise.
-Our solver was compiled with GCC 11.5.0 in release mode, with OpenMP enabled, against Eigen 3.3.7 and the CHOLMOD 3.0.14 sparse Cholesky backend of SuiteSparse.
-The methods of Bourne et al. ran in Python 3.11.13 with NumPy 2.4.6 and SciPy 1.17.1, and their optimal-transport solves used pysdot 0.2.39.
+The reconstruction benchmarks of \S\ref{sec:results-inverse} and the EBSD fits of \S\ref{sec:results-fitting} were timed on a laptop with an Apple M2 (four performance and four efficiency cores), 16 GB of memory, and macOS 26.7, and all other timings on one virtual machine, a KVM guest with 15 logical CPUs of an AMD EPYC 7763 host, 111 GB of memory, and AlmaLinux 9.6 (Linux 5.14), unless stated otherwise.
+On the laptop, our solver was compiled with Apple clang 21.0.0 in release mode against Eigen 3.4.0 and the CHOLMOD 3.0.13 sparse Cholesky backend of SuiteSparse, on the BLAS of Apple's Accelerate framework, and on the virtual machine with GCC 11.5.0, with OpenMP enabled, against Eigen 3.3.7 and CHOLMOD 3.0.14.
+The methods of Bourne et al. ran on the laptop in Python 3.13.3 with NumPy 2.5.4 and SciPy 1.18.1, and their optimal-transport solves used pysdot 0.2.39.
 We did not fix the number of threads of any method, so the timings of their methods include multithreaded work from their numerical libraries.
-% Loads: overnight run of ours 0.4 -> 2.8 (not per case); Table 1 run 0.2 -> 3.5; their synthetic runs median 2.9 (theirs.csv).
+% Mac runs 2026-12-04/05 (benchmarks/MAC_BENCHMARKS_PROMPT.md; STATUS.md in each folder). Loads (8 cores): ours 2D 2.0 -> 4.3, 3D 4.5 -> 2.9;
+% their synthetic runs 2.8 -> 5.5; Table 1 3.0 -> 6.5; EBSD 2.5 -> 6.5.  The Mac was not idle (the load rule was waived).
 
 \subsection{Reconstructing Power Diagrams}
 \label{sec:results-inverse}
@@ -22,36 +23,39 @@ Every solve starts from the sites $\qq \!=\! \tcentroid$ and stops on \eqref{eq:
 
 \paragraph{Synthetic 2D dataset}
 We generate realizable data whose solution is known by construction: we place generators in the unit square by dart throwing with a minimum distance of $\rho\,h$, where $h \!=\! \sqrt{1/n}$ is the mean cell size and $\rho \!\in\! \{0.8, 0.5, 0.25\}$ sets three levels of noise in their spacing, solve for the weights of their power diagram with equal volumes or with the volumes of their Voronoi cells, and take its volumes and centroids as the targets (\suppfigref{fig:synthetic-gallery}).
-With $20$ sizes from $n \!=\! 10$ to $10^4$, spaced logarithmically, and five seeds, this gives $600$ cases.
-Every case converges, in $5$ to $59$ iterations (median $10$).
-The median time stays between $10$ and $17$\,ms up to about $n \!=\! 100$ and grows to $1.4$--$1.5$\,s at $n \!=\! 10^4$ for Voronoi volumes and $3.0$--$4.2$\,s for uniform volumes, with log-log slopes of $0.76$ to $0.90$, \ie sublinearly in $n$ (Fig.~\ref{fig:scaling}).
-The difference comes from the iterations: the Voronoi medians stay between $8$ and $11$ at every size, while the uniform ones rise above a few hundred sites, to $23$--$36$ at $n \!=\! 10^4$, at a similar time per iteration.
+A third, anisotropic family takes the optimal Voronoi tessellations \cite{Budninskiy2016OVT} of the convex function $|\xx|^2/2 + a\,e^{b x_1}$, after a fixed number of Lloyd iterations, whose Hessian ratio $R \!\in\! \{2, 4, 8\}$ at $x_1 \!=\! 1$ replaces the noise level and elongates the cells to aspect ratios of up to $1.4$, $2.0$ and $2.8$.
+With $20$ sizes from $n \!=\! 10$ to $10^4$, spaced logarithmically, and five seeds, this gives $900$ cases.
+Every case converges, in $4$ to $243$ iterations (median $10$), ten of them after restarts.
+The median time stays between $1.3$ and $5.5$\,ms up to $n \!=\! 100$ and grows to $0.5$--$0.6$\,s at $n \!=\! 10^4$ for Voronoi volumes, $1.1$--$2.3$\,s for uniform volumes, and $1.8$ and $3.2$\,s for the anisotropic cases with $R \!=\! 2$ and $4$, with log-log slopes of $0.90$ to $1.06$ for the uniform and Voronoi volumes and $1.08$ to $1.32$ for the anisotropic ones, \ie sublinearly in $n$\tbd{} (Fig.~\ref{fig:scaling}).
+The difference comes from the iterations: the Voronoi medians stay between $6$ and $12$ at every size, while the uniform ones rise above a few hundred sites, to $23$--$36$ at $n \!=\! 10^4$, and the anisotropic ones to $35$ and $40$ for $R \!=\! 2$ and $4$, at a similar time per iteration.
+With $R \!=\! 8$, the median rises to $67$ iterations at $n \!=\! 6952$ and $153$ at $n \!=\! 10^4$, where a median solve takes $18$\,s.
 
-% benchmarks/synthetic/plot_scaling.py
+% benchmarks/synthetic/plot_scaling.py --log benchmarks/synthetic/results-mac-2026-12-04/ours.csv benchmarks/synthetic/results-ovt-mac-2026-12-04/ours.csv
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{figures/synthetic/scaling.pdf}
   \caption{%
     Time (top) and iterations (bottom) of our solver to converge against the number of sites $n$, on the synthetic cases, where each line joins the medians over the five seeds.
-    The colour gives the volume distribution and the marker the noise level.
-    The dotted grey line in the top plot is proportional to $n$, and the runs with up to $59$ iterations lie above the axis of the bottom plot and are discussed in the text.%
+    The colour gives the volume distribution and the marker the noise level or, for the anisotropic cases (OVT), the Hessian ratio $R$.
+    The dotted grey line in the top plot is proportional to $n$, and the runs with up to $243$ iterations, including the medians of $R \!=\! 8$ from $n \!=\! 4833$, lie above the axis of the bottom plot and are discussed in the text.%
   }
   \label{fig:scaling}
 \end{figure}
 
 \paragraph{Synthetic 3D dataset}
-The $600$ cases of the unit cube, built in the same way with $h \!=\! (1/n)^{1/3}$, all converge, in $5$ to $11$ iterations (median $7$), except two that need restarts, one of which ends within $0.1\%$ of the tolerance with the diagram recovered.
-The iterations hardly grow with $n$, to medians of $8$ to $11$ at $n \!=\! 10^4$, since the weights that equal volumes require spread much less than in 2D and the start remains within about one cell size of the solution (Fig.~\ref{fig:scaling3d}).
-The time grows about linearly to $0.9$\,s at $n \!=\! 1129$ and faster above, to $26$--$41$\,s at $n \!=\! 10^4$, where the sparse Cholesky factorization takes $31$ of the $34$\,s of a median solve.
+The $900$ cases of the unit cube, built in the same way with $h \!=\! (1/n)^{1/3}$, converge in $4$ to $19$ iterations (median $7$), except seven: three anisotropic cases with $n \!=\! 10$ take $57$ to $65$ iterations, one case converges after a restart and $131$ iterations, and three end at the iteration limit, after restarts, with the diagram recovered and centroid residuals of $1.2$ to $2.6$ times the tolerance (one of the uniform and Voronoi cases, with $n \!=\! 43$, and two anisotropic cases with $n \!=\! 10$ and $R \!=\! 2$).
+The iterations hardly grow with $n$, to medians of $8$ to $13$ at $n \!=\! 10^4$, since the weights that equal volumes require spread much less than in 2D and the start remains within about one cell size of the solution (Fig.~\ref{fig:scaling3d}).
+The time grows about linearly to $0.4$--$0.5$\,s at $n \!=\! 1129$ and faster above, to $5.9$--$9.8$\,s at $n \!=\! 10^4$ and $30$\,s for the anisotropic cases with $R \!=\! 8$, where the sparse Cholesky factorization takes $7.3$ of the $8.8$\,s of a median solve of the uniform and Voronoi volumes.
 Lognormal volumes, the usual model of grain sizes, spread the weights twice as much, and on $48$ such cases, with coefficients of variation of $0.5$ and $1$ from $n \!=\! 10$ to $10^4$, every solve converges, in $6$ to $13$ iterations.
 
-% benchmarks/synthetic/plot_scaling.py --log benchmarks/synthetic/results3d-linux-2026-11-24/ours.csv --name scaling3d.pdf
+% benchmarks/synthetic/plot_scaling.py --log benchmarks/synthetic/results3d-mac-2026-12-04/ours.csv benchmarks/synthetic/results3d-ovt-mac-2026-12-04/ours.csv --name scaling3d.pdf
+% Lognormal: benchmarks/synthetic/results3d-lognormal-mac-2026-12-04
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{figures/synthetic/scaling3d.pdf}
   \caption{%
     Time (top) and iterations (bottom) of our solver to converge against the number of sites $n$, on the 3D synthetic cases in the unit cube, where each line joins the medians over the five seeds.
-    The colour gives the volume distribution and the marker the noise level, and the dotted grey line in the top plot is proportional to $n$.%
+    The colour gives the volume distribution and the marker the noise level or, for the anisotropic cases (OVT), the Hessian ratio $R$, and the dotted grey line in the top plot is proportional to $n$.%
   }
   \label{fig:scaling3d}
 \end{figure}
@@ -61,7 +65,7 @@ Lognormal volumes, the usual model of grain sizes, spread the weights twice as m
 We run their three methods with the settings and stopping rules of their papers and code: their sequential quadratic programming (SLSQP) \cite{Bourne2025Inverting} stops on the relative change of its objective, and the Frank--Wolfe and subgradient iterations of \citet{Bourne2026ConvexOrder} on their gap and on the change of their running average, rules that detect stagnation rather than accuracy.
 Moreover, with dilation $t$, both methods of \citet{Bourne2026ConvexOrder} maximize $\jointdual_\alpha$ with $\alpha \!=\! t - 1$, so their residual of $\jointdual$ cannot fall much below $1/t$.
 
-% Rows: benchmarks/bourne/results/table1-own-2026-11-24/table.tex (run_table1.py --own-rules, Linux, 2026-11-24)
+% Rows: benchmarks/bourne/results/table1-own-mac-2026-12-04/table.tex (run_table1.py --own-rules, Mac, 2026-12-04/05)
 \begin{table}[t]
   \centering
   \caption{Realizable benchmarks: our solver against the methods of \citet{Bourne2025Inverting} (SLSQP) and \citet{Bourne2026ConvexOrder} (Frank--Wolfe and subgradient). Times in seconds. The residuals are those of \eqref{eq:results-termination} (volume error, centroid error relative to the cell size) at the iterate where each method stopped, and a check mark indicates that both are below the tolerance $10^{-8}$. Their methods stop on their own rules, except the subgradient method, which reaches its iteration limit on both cases, and, on the cross-shaped example, Frank--Wolfe, which reaches its iteration limit, and SLSQP, which reaches the time cap of 30 minutes. Both methods of \citet{Bourne2026ConvexOrder} use the dilation $t \!=\! 100$, except the subgradient method on the Voronoi data, which uses $t \!=\! 1250$ from a random start, as in their paper.}
@@ -72,29 +76,29 @@ Moreover, with dilation $t$, both methods of \citet{Bourne2026ConvexOrder} maxim
     \hline
     benchmark & method & iters & time & volume & centroid & \\
     \hline
-    Voronoi & our $\jointdual$ & 7 & 0.0123 & $9.7{\times}10^{-9}$ & $4.7{\times}10^{-9}$ & \cmark \\
-    ($n \!=\! 20$) & Bourne 2025 & 261 & 11.9 & $5.8{\times}10^{-15}$ & $6.8{\times}10^{-4}$ & \xmark \\
-     & Bourne 2026 FW & 558 & 6.06 & $5.1{\times}10^{-13}$ & $3.5{\times}10^{-3}$ & \xmark \\
-     & Bourne 2026 subgrad. & 600 & 7.57 & $1.1{\times}10^{-12}$ & $2.5{\times}10^{-1}$ & \xmark \\
+    Voronoi & our $\jointdual$ & 7 & 0.00176 & $9.7{\times}10^{-9}$ & $4.7{\times}10^{-9}$ & \cmark \\
+    ($n \!=\! 20$) & Bourne 2025 & 261 & 1.12 & $1.0{\times}10^{-14}$ & $6.1{\times}10^{-4}$ & \xmark \\
+     & Bourne 2026 FW & 456 & 1.27 & $5.0{\times}10^{-13}$ & $3.5{\times}10^{-3}$ & \xmark \\
+     & Bourne 2026 subgrad. & 600 & 2.26 & $7.6{\times}10^{-13}$ & $2.5{\times}10^{-1}$ & \xmark \\
     \hline
-    cross & our $\jointdual$ & 27 & 0.244 & $4.6{\times}10^{-12}$ & $3.1{\times}10^{-12}$ & \cmark \\
-    ($n \!=\! 728$) & Bourne 2025 & 212 & 1805 & $2.1{\times}10^{-13}$ & $5.2{\times}10^{-1}$ & \xmark \\
-     & Bourne 2026 FW & 1000 & 57.7 & $1.5{\times}10^{-8}$ & $4.8{\times}10^{-1}$ & \xmark \\
-     & Bourne 2026 subgrad. & 600 & 27.7 & $2.5{\times}10^{-12}$ & $4.9{\times}10^{-1}$ & \xmark \\
+    cross & our $\jointdual$ & 25 & 0.119 & $8.2{\times}10^{-11}$ & $2.0{\times}10^{-10}$ & \cmark \\
+    ($n \!=\! 728$) & Bourne 2025 & 68 & 1803 & $2.8{\times}10^{-13}$ & $1.9{\times}10^{-1}$ & \xmark \\
+     & Bourne 2026 FW & 1000 & 31.2 & $1.5{\times}10^{-8}$ & $4.8{\times}10^{-1}$ & \xmark \\
+     & Bourne 2026 subgrad. & 600 & 18.5 & $3.6{\times}10^{-12}$ & $4.9{\times}10^{-1}$ & \xmark \\
     \hline
   \end{tabular*}
 \end{table}
 
-Our solver meets \eqref{eq:results-termination} on both examples, in $12$\,ms and $0.24$\,s, while none of their methods does (Table~\ref{tab:realizable}): on the Voronoi example, they stop at centroid errors of $6.8 \cdot 10^{-4}$ to $0.25$ cell sizes, and on the cross at about half a cell size, where SLSQP reaches the time cap of $30$ minutes.
+Our solver meets \eqref{eq:results-termination} on both examples, in $1.8$\,ms and $0.12$\,s, while none of their methods does (Table~\ref{tab:realizable}): on the Voronoi example, they stop at centroid errors of $6.1 \cdot 10^{-4}$ to $0.25$ cell sizes, and on the cross at $0.19$ to $0.49$ cell sizes, where SLSQP reaches the time cap of $30$ minutes.
 Fig.~\ref{fig:convergence} shows the centroid residual at every iterate: ours drops by several orders of magnitude in the last few Newton iterations, while theirs levels off.
 
-% benchmarks/figures/plot_convergence.py --from benchmarks/bourne/results/table1-own-2026-11-24 (prints the largest eps_w / eps_u of ours: 2.05 and 1.50)
+% benchmarks/figures/plot_convergence.py --from benchmarks/bourne/results/table1-own-mac-2026-12-04 (prints the largest eps_w / eps_u of ours: 2.05 on the Voronoi data)
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{figures/convergence}
   \caption{%
     Centroid residual $\varepsilon_\shift$ of our termination rule \eqref{eq:results-termination} against the time, at every iterate of each method on the realizable cases of Table~\ref{tab:realizable}: the Voronoi data of \citet{Bourne2025Inverting, Bourne2026ConvexOrder} (top) and the cross-shaped example of \citet{Bourne2026ConvexOrder} (bottom).
-    Each of their methods runs until its own stopping rule fires or until the time cap of $30$ minutes, and the plots end at $20$\,s, where a triangle ($\blacktriangleright$) marks each curve that runs on: on the cross-shaped example, the subgradient method, Frank--Wolfe and SLSQP stop at $28$\,s, $58$\,s and $30$ minutes, at the levels of Table~\ref{tab:realizable}.
+    Each of their methods runs until its own stopping rule fires or until the time cap of $30$ minutes, and the plots end at $20$\,s, where a triangle ($\blacktriangleright$) marks each curve that runs on: on the cross-shaped example, Frank--Wolfe and SLSQP stop at $31$\,s and $30$ minutes, at the levels of Table~\ref{tab:realizable}.
     The time axis is linear up to $1$\,ms and logarithmic above, so that every method starts at time $0$, on the Voronoi data from the start used in its own paper and on the cross-shaped example from the targets.
     Every iterate of their methods has the prescribed volumes, and ours has a volume error $\varepsilon_\weight$ of at most about twice $\varepsilon_\shift$.
     Our solver is written in C++, and theirs in Python with the C++ transport solver of pysdot, so the times also reflect the implementations, but no speedup would lower the levels at which their curves stall.
@@ -102,10 +106,10 @@ Fig.~\ref{fig:convergence} shows the centroid residual at every iterate: ours dr
   \label{fig:convergence}
 \end{figure}
 
-The cross is a reducible power diagram in the sense of \citet[\S3.4]{Bourne2026ConvexOrder}: its cells form eight sectors around a vertex shared by eight cells, which can move against each other without changing the volumes or the centroids to first order, so that the Hessian of $\jointdual$ has six null-space modes beyond the homotheties (\appref{sec:appendix-nullspace-reducible}); ours still recovers the diagram, to centroid errors of $3 \cdot 10^{-12}$ cell sizes.
+The cross is a reducible power diagram in the sense of \citet[\S3.4]{Bourne2026ConvexOrder}: its cells form eight sectors around a vertex shared by eight cells, which can move against each other without changing the volumes or the centroids to first order, so that the Hessian of $\jointdual$ has six null-space modes beyond the homotheties (\appref{sec:appendix-nullspace-reducible}); ours still recovers the diagram, to centroid errors of $2 \cdot 10^{-10}$ cell sizes.
 
-% benchmarks/synthetic/results/theirs.csv (run_theirs.py, seed 1, Linux); ours from benchmarks/overnight/2026-11-20/log-synthetic.csv
-On our synthetic cases with seed 1, with a cap of $60$\,s per run, none of their $306$ runs meets \eqref{eq:results-termination}, while our solver meets it in all $120$ cases, in a median of $48$\,ms: SLSQP stops at a median centroid residual of $3.5 \cdot 10^{-4}$, Frank--Wolfe at the level $2$--$8 \cdot 10^{-3}$ set by its dilation, and the subgradient method at a median of $3.5 \cdot 10^{-3}$, while the larger cases reach the cap at residuals of about $0.2$ to $0.5$.
+% theirs.csv of benchmarks/synthetic/results-mac-2026-12-04 and results-ovt-mac-2026-12-04 (run_theirs.py, seed 1, Mac); ours from their ours.csv
+On our 2D synthetic cases with seed 1, with a cap of $60$\,s per run, none of their $459$ runs meets \eqref{eq:results-termination}, while our solver meets it in all $180$ cases, in a median of $24$\,ms: SLSQP stops at a median centroid residual of $3.8 \cdot 10^{-4}$, Frank--Wolfe at the level $2$--$8 \cdot 10^{-3}$ set by its dilation, and the subgradient method at a median of $5.7 \cdot 10^{-3}$, while the larger cases reach the cap at median residuals of $0.37$ and $0.44$ with Frank--Wolfe and the subgradient method.
 
 \subsection{Fitting Power Diagrams}
 \label{sec:results-fitting}
@@ -122,6 +126,8 @@ A power diagram describes $n$ grains with only $n$ generators and weights, and i
 Imaging techniques, such as electron backscatter diffraction (EBSD) in 2D, or serial-section EBSD and diffraction contrast tomography in 3D, produce grain maps that assign each pixel or voxel to a grain, and counting the pixels of each grain gives the volumes and centroids of a partition of the domain \cite{Spettl2016Fitting, Alpers2023GrainMaps, Bourne2025Inverting}.
 These data are achievable (\S\ref{sec:background}) but not realizable in general, since real grains are not power cells, so only a fit is possible.
 \citet{Bourne2025Inverting} and \citet{Bourne2026ConvexOrder} distribute an EBSD map of a single-phase steel with $n \!=\! 243$ grains in a $252.25\,\mu\mathrm{m}$ square, provided to them by Tata Steel.
+% Numbers: benchmarks/bourne/results/ebsd-own-mac-2026-12-04/summary.md (run_ebsd.py --own-rules, Mac, 2026-12-05; our residuals evaluated at every iterate
+% of their runs) and ebsd-common-mac-2026-12-04 (FW continued to the 600 s cap: shift residual 1.2e-5)
 On it, the estimate \eqref{eq:regularized-practical} is $\alpha \!=\! 0.94$, $62$ times the bound \eqref{eq:regularized-distinct}, and maximizing $\jointdual_\alpha$ at $0.99$ times the estimate converges in $6$ iterations (Fig.~\ref{fig:ebsd}).
 The fitted cells have exactly the measured areas, and their centroids move by a median of $0.09$ grain sizes and at most $1.2$ grain sizes, the largest moves occurring for the smallest grains.
 At the same $\alpha$, the Frank--Wolfe iterations of \citet{Bourne2026ConvexOrder} stop on their gap rule after $13$ iterations, at a residual of $\jointdual_\alpha$ of $3 \cdot 10^{-2}$, and, when continued, stall at about $10^{-5}$.

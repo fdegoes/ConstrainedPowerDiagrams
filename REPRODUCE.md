@@ -42,14 +42,14 @@ same CHOLMOD. On the Linux VM that is the VFX-set CHOLMOD 3.0.14, not `external/
 
 | Paper | Script | Paper's run: machine, date | Run time | Archived in git |
 |---|---|---|---|---|
-| Fig. synthetic-gallery, Fig. scaling, 2D numbers (Sec. 6.1) | `synthetic.sh figures` / `ours2d` | Linux VM, 2026-11-20 | ~30 min | `benchmarks/overnight/2026-11-20/log-synthetic.csv` |
-| Their methods on the synthetic cases (Sec. 6.1 text) | `OUT=<ours2d dir> synthetic.sh theirs2d` | Linux VM, 2026-11-24 | 2.5–5 h | `benchmarks/synthetic/results/theirs.csv` |
-| Fig. scaling3d, 3D numbers | `synthetic.sh ours3d`, `lognormal3d` | Linux VM, 2026-11-24 / 25 | ~1 h | `benchmarks/synthetic/results3d-linux-2026-11-24`, `results3d-lognormal-linux-2026-11-25` |
-| OVT family (Sec. 6.1, in progress) | `synthetic.sh ovt2d`, `theirs-ovt`, `ovt3d` | Linux VM, `benchmarks/LINUX_OVT_PROMPT.md` | ~3–5 h (2D), ~2 h (3D) | `benchmarks/synthetic/results-ovt-linux-<date>` (after the run) |
-| Table tab:realizable, Fig. convergence | `bourne_examples.sh figures` / `run` | Linux VM, 2026-11-24 | ~35 min | `benchmarks/bourne/results/table1-own-2026-11-24` |
+| Fig. synthetic-gallery, Fig. scaling, 2D numbers (Sec. 6.1) | `synthetic.sh ours2d`, `ovt2d`; figure: `plot_scaling.py --log <ours2d>/ours.csv <ovt2d>/ours.csv` (`synthetic.sh figures` still reads the Linux runs) | Mac (M2), 2026-12-04/05, `benchmarks/MAC_BENCHMARKS_PROMPT.md` | ~15 min / ~1 h 45 min | `benchmarks/synthetic/results-mac-2026-12-04`, `results-ovt-mac-2026-12-04` |
+| Their methods on the synthetic cases (Sec. 6.1 text) | `OUT=<ours2d dir> synthetic.sh theirs2d`, `OUT=<ovt2d dir> synthetic.sh theirs-ovt` | Mac (M2), 2026-12-04/05, `benchmarks/MAC_BENCHMARKS_PROMPT.md` | 3 h / 1 h | `theirs.csv` of the two folders above |
+| Fig. scaling3d, 3D numbers | `synthetic.sh ours3d`, `lognormal3d`, `ovt3d`; figure: `plot_scaling.py --log <ours3d>/ours.csv <ovt3d>/ours.csv --name scaling3d.pdf` | Mac (M2), 2026-12-04/05, `benchmarks/MAC_BENCHMARKS_PROMPT.md` | 30 min / 5 min / 1 h 40 min | `benchmarks/synthetic/results3d-mac-2026-12-04`, `results3d-lognormal-mac-2026-12-04`, `results3d-ovt-mac-2026-12-04` |
+| OVT family (Sec. 6.1) | in the three rows above | Mac (M2), 2026-12-04/05, `benchmarks/MAC_BENCHMARKS_PROMPT.md` | — | — |
+| Table tab:realizable, Fig. convergence | `OUT=<dir> bourne_examples.sh figures` / `run` | Mac (M2), 2026-12-04/05, `benchmarks/MAC_BENCHMARKS_PROMPT.md` | ~35 min | `benchmarks/bourne/results/table1-own-mac-2026-12-04` |
 | Fig. appendix-reducible (gallery) and its recovery claim | `external/bourne/.venv/bin/python latex/figures/nullspace_reducible.py`, `external/bourne/.venv/bin/python benchmarks/reducible/run_reducible.py` (needs `build/benchBourne`, `build/checkHessian`) | Linux workstation, 2026-12-03 | ~2 min each | `benchmarks/reducible/results/summary.txt` |
 | Fig. alpha-ablation (Sec. 6.2) | `fitting.sh ablation` | Mac | ~1 min | — |
-| Fig. ebsd and its numbers | `fitting.sh ebsd`, `ebsd-compare` | Mac (figure), Linux VM 2026-11-20 (comparison) | 1 min / ~40 min | `benchmarks/overnight/2026-11-20/bourne-approximate/summary.txt` |
+| Fig. ebsd and its numbers | `fitting.sh ebsd` (figure); `run_ebsd.py --own-rules --alpha practical theirs` (numbers; our residuals at every iterate of theirs) | Mac (figure); Mac (M2), 2026-12-04/05, `benchmarks/MAC_BENCHMARKS_PROMPT.md` (numbers) | 1 min / ~30 min | `benchmarks/bourne/results/ebsd-own-mac-2026-12-04` (and `ebsd-common-mac-2026-12-04`: FW to the 600 s cap) |
 | Fig. foam | `fitting.sh foam` | Mac | ~1 min | — (data: `setup.sh --foam`) |
 | Four-vortex PPa: tab:flow-ppa-long, Figs. flow-ppa-long-gaps/-energy/-alpha (Sec. 5.3) | `ppa_vortex.sh figures` / `run` | Linux VM, 2026-12-02 | ~3 h (JOBS=3) | `experiments/pp2d/data/ppa-long-runs-energy.tgz` (no frames) |
 | Splash PPa: tab:flow-ppa-splash, Figs. flow-ppa-splash-energy/-frames, video | `splash.sh run`, `figures`, `video` | Mac (detblas), 2026-12-03 | ~40 min | — (runs ~830 MB, not in git) |
@@ -64,5 +64,6 @@ same CHOLMOD. On the Linux VM that is the VFX-set CHOLMOD 3.0.14, not `external/
     the runs.
 - **Their methods' time cap** is max(60 s, our time on the case). It reads our times from `--ours`,
   which defaults to `benchmarks/synthetic/results/ours.csv`.
-- **Mac vs. Linux timings.** Sec. 6.1 and the four-vortex runs are timed on the Linux VM (AMD EPYC
-  7763). The alpha ablation, foam and splash timings are from the Mac.
+- **Mac vs. Linux timings.** Sec. 6.1 and the EBSD comparison are timed on the Mac (Apple M2, CHOLMOD on
+  Accelerate's BLAS, 2026-12-04/05, with a load of about 2 to 6), as are the alpha ablation, foam and splash
+  (the splash with detblas). The four-vortex runs are timed on the Linux VM (AMD EPYC 7763).

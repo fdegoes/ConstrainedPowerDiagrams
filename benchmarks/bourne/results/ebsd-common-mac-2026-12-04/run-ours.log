@@ -1,0 +1,14 @@
+== ours bound (cap 600 s, load 3.35)
+ours     bound       converged              3 it     0.010 s  vol 3.9e-09  shift 3.2e-09  fit median 0.117 max 1.552
+== ours practical (cap 600 s, load 3.35)
+ours     practical   converged              6 it     0.013 s  vol 2.2e-13  shift 1.9e-13  fit median 0.085 max 1.230
+== ours practical10 (cap 600 s, load 3.35)
+ours     practical10 failed: damping       99 it     0.136 s  vol 4.9e-02  shift 1.1e-01  fit median 0.037 max 0.598
+== ours theirs (cap 600 s, load 3.33)
+ours     theirs      failed: damping       87 it     0.136 s  vol 8.1e-02  shift 9.2e-02  fit median 0.037 max 0.623
+total 7 s
+| ours | bound 0.01522 | converged | 3 | 11 | 0.00979 (min 0.0082, 10 runs) | 3.9e-09 | 3.2e-09 | it 3, 0.00992 s | - | 0.117 | 1.552 |
+| ours | practical 0.9381 | converged | 6 | 14 | 0.0134 (min 0.0129, 10 runs) | 2.2e-13 | 1.9e-13 | it 6, 0.0137 s | - | 0.085 | 1.230 |
+| ours | practical10 9.476 | failed: damping failed | 99 | 137 | 0.136 (min 0.134, 10 runs) | 4.9e-02 | 1.1e-01 | - | - | 0.037 | 0.598 |
+| ours | theirs 9 | failed: damping failed | 87 | 141 | 0.136 (min 0.134, 10 runs) | 8.1e-02 | 9.2e-02 | - | - | 0.037 | 0.623 |
+wrote /Users/fernando/Documents/Projects/PowerElasticity/benchmarks/bourne/results/ebsd-common-mac-2026-12-04/results.csv and summary.md

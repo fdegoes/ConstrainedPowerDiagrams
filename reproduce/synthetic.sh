@@ -78,7 +78,7 @@ ours2d|ours3d|ovt2d|ovt3d|lognormal3d)
     O=${OUT:-$S/results-$step-$DATE}
     environment "$O"
     [ $step = lognormal3d ] || generate "$O" $dim $vols
-    timed "$O" "$PY" $S/run_synthetic.py --dim $dim --volumes $vols --force --out "$O" "${extra[@]}"
+    timed "$O" "$PY" $S/run_synthetic.py --dim $dim --volumes $vols --force --out "$O" ${extra[@]+"${extra[@]}"}
     "$PY" $S/plot_scaling.py --log "$O/ours.csv" --out "$O" --name scaling.pdf --md "$O/ours-summary.md" > /dev/null
     echo "results: $O/ours.csv, summary $O/ours-summary.md"
     ;;

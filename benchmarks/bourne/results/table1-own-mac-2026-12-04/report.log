@@ -1,0 +1,9 @@
+voronoi  ours     rule 3                  7 it       13 solves      0.002 s  vol 9.66e-09  cen 4.72e-09  own rule -
+voronoi  slsqp    own rule              261 it      530 solves      1.124 s  vol 1.03e-14  cen 6.07e-04  own rule it 261
+voronoi  fw       own rule              456 it      457 solves      1.271 s  vol 5.04e-13  cen 3.49e-03  own rule it 456
+voronoi  subgrad  iteration cap         600 it      600 solves      2.256 s  vol 7.59e-13  cen 2.49e-01  own rule not met
+cross    ours     rule 3                 25 it       30 solves      0.119 s  vol 8.19e-11  cen 1.98e-10  own rule -
+cross    slsqp    time cap               68 it      139 solves   1802.722 s  vol 2.77e-13  cen 1.90e-01  own rule not met
+cross    fw       iteration cap        1000 it     1001 solves     31.247 s  vol 1.50e-08  cen 4.83e-01  own rule not met
+cross    subgrad  iteration cap         600 it      600 solves     18.539 s  vol 3.61e-12  cen 4.92e-01  own rule not met
+wrote /Users/fernando/Documents/Projects/PowerElasticity/benchmarks/bourne/results/table1-own-mac-2026-12-04/results.csv and table.tex

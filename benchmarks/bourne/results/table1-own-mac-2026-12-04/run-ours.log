@@ -1,0 +1,8 @@
+== voronoi ours (cap 1800 s, load 2.32)
+voronoi  ours     rule 3               7 it    0.002 s  residuals 9.66e-09 / 4.72e-09
+== cross ours (cap 1800 s, load 2.32)
+cross    ours     rule 3              25 it    0.119 s  residuals 8.19e-11 / 1.98e-10
+total 2 s
+voronoi  ours     rule 3                  7 it       13 solves      0.002 s  vol 9.66e-09  cen 4.72e-09  own rule -
+cross    ours     rule 3                 25 it       30 solves      0.119 s  vol 8.19e-11  cen 1.98e-10  own rule -
+wrote /Users/fernando/Documents/Projects/PowerElasticity/benchmarks/bourne/results/table1-own-mac-2026-12-04/results.csv and table.tex

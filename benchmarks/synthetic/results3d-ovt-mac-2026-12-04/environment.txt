@@ -1,0 +1,22 @@
+commit 55dd99fea1890839a9500fee32933d0bdd60cfc9 Fri Dec 4 13:59:42 2026 -0800
+   M benchmarks/MAC_BENCHMARKS_PROMPT.md
+   ? external/geogram
+   M latex/figures/synthetic/scaling.pdf
+   M reproduce/synthetic.sh
+  ?? experiments/bluenoise/runs-chain/
+  ?? experiments/bluenoise/runs-jitter/
+  ?? experiments/pp3d/drop/initial_100k.pp
+  ?? experiments/pp3d/drop/initial_21k.pp
+  ?? experiments/pp3d/videos/
+  ?? latex/supplemental.pdf
+Darwin dynasty 25.6.0 Darwin Kernel Version 25.6.0: Mon Oct 12 00:40:37 PDT 2026; root:xnu-12377.161.15.701.48~2/RELEASE_ARM64_T8112 arm64
+Apple M2
+8
+thread variables: none
+	/Users/fernando/MyLibs/SuiteSparse-5.4-arm64/lib/libcholmod.3.0.13.dylib (compatibility version 3.0.0, current version 3.0.13)
+CMAKE_BUILD_TYPE:STRING=Release
+CMAKE_CXX_COMPILER:FILEPATH=/usr/bin/g++
+PP_SPARSE_SOLVER:STRING=Cholmod
+SUITESPARSE_DIR:PATH=/Users/fernando/MyLibs/SuiteSparse-5.4-arm64
+numpy 2.5.4 scipy 1.18.1
+17:34  up 4 days, 22:02, 3 users, load averages: 4.28 3.82 3.71
