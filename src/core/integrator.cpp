@@ -56,6 +56,9 @@ Integrator::_Prepare(const ParticleState& in, ParticleState& out, Result& res) c
         return true;
     };
     out._positions = in._positions;
+    out._prevPositions = in._prevPositions;
+    out._prevVelocities = in._prevVelocities;
+    out._prevDt = in._prevDt;
     return fill(in._velocities, dim * n, out._velocities, "velocities") and
            fill(in._shifts, dim * n, out._shifts, "shifts") and fill(in._weights, n, out._weights, "weights") and
            fill(in._pressures, n, out._pressures, "pressures");
