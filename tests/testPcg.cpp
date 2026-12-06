@@ -1,9 +1,8 @@
-// Standalone checks of the conjugate-gradient and MKL PARDISO options of the
-// linear solves (SpdSolver::Kind::Pcg and Pardiso, the latter in builds with
-// MKL; DualSolver::Parameters::_linearSolver): their solves of the negated
-// Hessians of the free-surface duals in 2D and 3D against sparse Cholesky, and
-// the volume and joint solves with them against those with Cholesky (same
-// diagram to the solve tolerance).
+// Standalone checks of the conjugate-gradient option of the linear solves
+// (SpdSolver::Kind::Pcg, DualSolver::Parameters::_linearSolver): its solves of
+// the negated Hessians of the free-surface duals in 2D and 3D against sparse
+// Cholesky, and the volume and joint solves with it against those with
+// Cholesky (same diagram to the solve tolerance).
 
 #include "core/domain.h"
 #include "core/dualSolver.h"
@@ -13,7 +12,6 @@
 #include "testUtils.h"
 
 #include <cmath>
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -48,21 +46,8 @@ _MakeDrop(int dim, int n)
     return d;
 }
 
-const char*
-_Name(SpdSolver::Kind kind)
-{
-    return kind == SpdSolver::Kind::Pcg ? "PCG" : "PARDISO";
-}
-
-// Its iterations, for PCG.
-std::string
-_Iterations(SpdSolver::Kind kind, int iterations)
-{
-    return kind == SpdSolver::Kind::Pcg ? ", " + std::to_string(iterations) + " CG iterations" : std::string();
-}
-
 void
-_TestLinearSolves(Domain& D, SpdSolver::Kind kind)
+_TestLinearSolves(Domain& D)
 {
     D.SetFreeSurface(true);
     const int dim = D.GetDimension();
@@ -81,15 +66,15 @@ _TestLinearSolves(Domain& D, SpdSolver::Kind kind)
         JointDual::SparseMatrix N;
         H.GetNegatedHessian(diagram, 1e-3, N);
         SpdSolver chol(H.GetStride()), pcg(H.GetStride());
-        pcg.SetKind(kind, 1e-10, 2000);
+        pcg.SetKind(SpdSolver::Kind::Pcg, 1e-10, 2000);
         chol.compute(N);
         pcg.compute(N);
         const JointDual::Vector x = chol.solve(g), y = pcg.solve(g);
         const double e = (x - y).norm() / x.norm();
         Check(chol.info() == Eigen::Success and pcg.info() == Eigen::Success and e < 1e-7,
               std::to_string(dim) + "D " + (std::isfinite(alpha) ? "H_alpha" : "H") +
-                  ": " + _Name(kind) + " solve of N matches Cholesky (relative error " + PPTest::FormatValue(e) +
-                  _Iterations(kind, pcg.GetIterations()) + ")");
+                  ": PCG solve of N matches Cholesky (relative error " + PPTest::FormatValue(e) + ", " +
+                  std::to_string(pcg.GetIterations()) + " CG iterations)");
     }
     D.SetFreeSurface(false);
 }
@@ -105,13 +90,13 @@ _MaxRelativeDifference(const std::vector<double>& a, const std::vector<double>& 
 }
 
 void
-_TestSolves(Domain& D, SpdSolver::Kind kind)
+_TestSolves(Domain& D)
 {
     D.SetFreeSurface(true);
     const int dim = D.GetDimension();
     const _Drop d = _MakeDrop(dim, dim == 2 ? 60 : 40);
     PP::DualSolver::Parameters chol, pcg;
-    pcg._linearSolver = kind;
+    pcg._linearSolver = SpdSolver::Kind::Pcg;
     for (auto* p : {&chol, &pcg}) {
         p->_volumeTolerance = p->_shiftTolerance = 1e-10;
     }
@@ -121,8 +106,8 @@ _TestSolves(Domain& D, SpdSolver::Kind kind)
     const PP::DualSolver::Result b = PP::VolumeSolver(pcg).Solve(D, d._sites, d._volumes, w2);
     Check(a.HasConverged() and b.HasConverged() and
               _MaxRelativeDifference(b._diagram.GetCells()._volumes, a._diagram.GetCells()._volumes) < 1e-9,
-          std::to_string(dim) + "D volume solve: " + _Name(kind) + " converges in " + std::to_string(b._iterations) +
-              " iterations" + _Iterations(kind, b._pcgIterations) + ", Cholesky in " + std::to_string(a._iterations));
+          std::to_string(dim) + "D volume solve: PCG converges in " + std::to_string(b._iterations) + " iterations (" +
+              std::to_string(b._pcgIterations) + " CG), Cholesky in " + std::to_string(a._iterations));
     // Softened joint solve (G_alpha, alpha = 8), from the volume solution, with targets its centroids
     // moved by a small rigid translation (as the 3D drop of testFreeSurface.cpp).
     std::vector<double> targets = a._diagram.GetCells()._centroids;
@@ -144,9 +129,9 @@ _TestSolves(Domain& D, SpdSolver::Kind kind)
         }
     }
     Check(c.HasConverged() and e.HasConverged() and gap < 1e-6,
-          std::to_string(dim) + "D softened solve (alpha 8): " + _Name(kind) + " converges in " +
-              std::to_string(e._iterations) + " iterations" + _Iterations(kind, e._pcgIterations) + ", Cholesky in " +
-              std::to_string(c._iterations) + " (centroid difference " + PPTest::FormatValue(gap) + ")");
+          std::to_string(dim) + "D softened solve (alpha 8): PCG converges in " + std::to_string(e._iterations) +
+              " iterations (" + std::to_string(e._pcgIterations) + " CG), Cholesky in " + std::to_string(c._iterations) +
+              " (centroid difference " + PPTest::FormatValue(gap) + ")");
     D.SetFreeSurface(false);
 }
 
@@ -158,15 +143,9 @@ main()
     Domain square, cube;
     PPTest::MakeUnitSquare(square);
     PPTest::MakeUnitCube(cube);
-    for (SpdSolver::Kind kind : {SpdSolver::Kind::Pcg, SpdSolver::Kind::Pardiso}) {
-        if (not SpdSolver::IsAvailable(kind)) {
-            std::cout << _Name(kind) << ": not in this build, skipped\n";
-            continue;
-        }
-        for (Domain* D : {&square, &cube}) {
-            _TestLinearSolves(*D, kind);
-            _TestSolves(*D, kind);
-        }
+    for (Domain* D : {&square, &cube}) {
+        _TestLinearSolves(*D);
+        _TestSolves(*D);
     }
     return PPTest::Report();
 }

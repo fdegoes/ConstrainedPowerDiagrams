@@ -212,18 +212,8 @@ The remaining perturbations change only the weights, along which the Hessian red
 Consequently, $\jointdual_{\alpha}$ is concave for any $\alpha \!>\! 0$ and admits a unique maximizer for {any} target centroids.
 
 While the maximizer of $\jointdual_\alpha$ always exists, the resulting partition is a power diagram only if its generators $\smash{\dual}$ remain pairwise distinct.
-Let $\smash{\centroid^0}$ denote the centroids of the volume-constrained power diagram of the sites, the maximizer of $\dualenergy$, and $\smash{\resid = \sum_i \pvol_i \norm{\centroid^0_i - \tcentroid_i}^2}$ its centroid residual.
-In \appref{sec:appendix-softened-bound}, we prove that the generators remain distinct whenever
-\begin{equation}
-  \alpha < \min_{i \neq j} \frac{\norm{\qq_i - \qq_j}}{\sqrt{\resid\,\bigl(1/\pvol_i + 1/\pvol_j\bigr)}} .
-  \label{eq:regularized-distinct}
-\end{equation}
-This bound is conservative, since it bounds the residual of each cell by the one of all cells; replacing $\resid$ by the residuals of the two cells of each pair yields the practical estimate
-\begin{equation}
-  \alpha < \min_{i \neq j} \frac{\norm{\qq_i - \qq_j}}{\norm{\centroid^0_i - \tcentroid_i} + \norm{\centroid^0_j - \tcentroid_j}} ,
-  \label{eq:regularized-practical}
-\end{equation}
-which is not guaranteed, but under which every solve of our experiments converged, and which serves as a baseline value of $\alpha$.
+In \appref{sec:appendix-softened-bound}, we prove that they do when $\alpha$ is below a bound set by the distances between the sites and by the centroid residual of the volume-constrained diagram of the sites, the maximizer of $\dualenergy$, and we derive from it a practical estimate of $\alpha$ that uses the residuals of the cells of each pair.
+This estimate is not guaranteed, but every solve of our experiments converged under it, and it serves as a baseline value of $\alpha$.
 
 Moreover, our penalty resembles the direct centroid penalty of \citet{Bourne2025Inverting}.
 Indeed, at the maximizer, \eqref{eq:regularized-primal-cons} forces $\smash{\slack_i = \centroid_i \!-\! \tcentroid_i}$, and the optimal shifts follow from \eqref{eq:regularized-gradient-shift} as $\smash{\shift_i = \alpha\,(\tcentroid_i \!-\! \centroid_i)}$.
@@ -231,21 +221,12 @@ The penalty in \eqref{eq:regularized-primal-obj} is thus the volume-weighted lea
 While they minimized their residual through a non-convex search over the sites, we optimize ours through a concave maximization.
 % Our softened problem penalizes this same residual combined with the first term of \eqref{eq:regularized-primal-obj} through a concave maximization.
 % At the solution, we can further rearrange \eqref{eq:regularized-primal-obj}, up to a constant, as
-Expanding each integral about its cell centroid, with exact volumes, the optimal value of the objective \eqref{eq:regularized-primal-obj} further decomposes as
-\begin{equation}
-  \sum\nolimits_i \int_{\cell_i} \norm{\xx \!-\! \centroid_i}^2 d\xx
-  + \sum\nolimits_i \pvol_i \norm{\centroid_i \!-\! \qq_i}^2
-  + \alpha \sum\nolimits_i \pvol_i \norm{\centroid_i \!-\! \tcentroid_i}^2 ,
-  \label{eq:regularized-decomposition}
-\end{equation}
-\ie the quantization error of the cells plus two least-squares terms that pull the centroids towards the sites and towards the targets, respectively.
-Expanding the quantization error and dropping the terms independent of the partition, \eqref{eq:regularized-decomposition} rearranges as
+Expanding each integral about its cell centroid, with exact volumes, and dropping the terms independent of the partition, the optimal value of the objective \eqref{eq:regularized-primal-obj} rearranges as
 \begin{equation}
   \alpha \sum\nolimits_i \pvol_i \norm{\centroid_i - \bigl( \tcentroid_i + \tfrac{1}{\alpha}\,\qq_i \bigr)}^2.
   \label{eq:regularized-projection}
 \end{equation}
 Therefore, maximizing $\jointdual_\alpha$ returns the partition whose centroids $\centroid$ are the closest to the \emph{pushed targets} $\smash{\tcentroid + \qq/\alpha}$ within $\achievable$ in the volume-weighted least-squares sense.
-Moreover, since the added term in \eqref{eq:regularized-dual} penalizes the distance from the generators to the sites, maximizing $\jointdual_\alpha$ is a proximal step on $\jointdual$ in the generators, centred at the sites \cite{Rockafellar1976Proximal}, which tends to the maximization of $\jointdual$ as $\alpha \!\to\! \infty$.
 
 % \revnote{Paragraph commented out (2026-12-03), not used in the experiments: iterated softening; tested in experiments/prox/run_prox.py.}
 % Lastly, since the added term in \eqref{eq:regularized-dual} penalizes the distance from the generators to the sites, maximizing $\jointdual_\alpha$ is a proximal step on $\jointdual$ in the generators, centred at the sites \cite{Rockafellar1976Proximal}.
@@ -283,13 +264,14 @@ We first compare our results with \citet{Bourne2025Inverting, Bourne2026ConvexOr
 
 \paragraph{Link to \citet{Bourne2025Inverting}.}
 Our joint problem in \S\ref{sec:joint-constraints} is closely related to the inverse problem considered by \citet{Bourne2025Inverting}, which recovers a power diagram from the volumes and centroids of its cells.
-In their setting, the unknowns are the sites of the diagram, so the generators of the sought diagram and the sites used in the objective are the same.
+In their setting, the unknowns are the sites of the diagram, so the generators of the sought diagram and the sites used in the objective are the same, and they recover it by maximizing a concave function of these sites with a constrained quasi-Newton method.
+This function is concave in the sites alone: its weights are eliminated by a volume solve at every evaluation, and the transport objective over which they are solved is not jointly concave in the sites and the weights.
 In our formulation, the unknowns are the multipliers, and the generators of our solution are the shifted sites $\dual$ of \eqref{eq:shifted-site}.
 % 
 The two formulations also handle the volume and centroid constraints differently.
 The objective gradient proposed by \citet{Bourne2025Inverting} equals the centroid residual only on the submanifold of weights that enforce the target volumes, so their characterization of solutions holds only once the volume constraints are satisfied, requiring every centroid update to be preceded by a weight solve.
 We instead impose both constraints on an equal footing through Lagrange multipliers, the weights for the volumes and the shifts for the centroids.
-For every value of the multipliers, the volume and centroid residuals are exactly the gradients of $\jointdual$ in \eqref{eq:joint-gradient}, so our characterization of solutions, as stationary points of a single concave function, holds without first satisfying either constraint.
+For every value of the multipliers, the volume and centroid residuals are exactly the gradients of $\jointdual$ in \eqref{eq:joint-gradient}, so our characterization of solutions, as stationary points of a single function jointly concave in the shifts and the weights, holds without first satisfying either constraint, and one Newton method updates both.
 % In particular, the centroid residual can be reduced with the weights held fixed, by maximizing $\jointdual$ over the shifts alone (\S\ref{sec:joint-constraints}).
 % 
 Yet, the two formulations share the same solutions.

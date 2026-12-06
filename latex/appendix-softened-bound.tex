@@ -5,13 +5,21 @@
 \section{Bounds on $\alpha$ for $\jointdual_\alpha$}
 \label{sec:appendix-softened-bound}
 
-We derive next a sufficient condition on the stiffness $\alpha$ under which the maximizer of $\jointdual_\alpha$ in \eqref{eq:regularized-dual} has pairwise distinct generators $\dual$, and thus realizes a power diagram.
+We derive a sufficient condition on the stiffness $\alpha$ under which the maximizer of $\jointdual_\alpha$ in \eqref{eq:regularized-dual} has pairwise distinct generators $\dual$, and thus realizes a power diagram.
 % 
 Let $\smash{\cell^0}$ denote the power diagram of the sites $\qq$ that maximizes $\dualenergy$ in \eqref{eq:volume-dual}, \ie the solution of the volume-constrained problem \eqref{eq:volume-constrained}.
 Then let $\smash{\centroid^0}$ denote the centroids of this volume-constrained power diagram and $\smash{\resid = \sum_i \pvol_i \norm{\centroid^0_i - \tcentroid_i}^2}$ be its volume-weighted centroid residual with respect to the targets $\tcentroid$.
 % 
 The partition $\smash{\cell^0}$ satisfies the volume constraints \eqref{eq:regularized-primal-vol}, and is thus feasible for \eqref{eq:regularized-primal} with slacks $\smash{\slack \!=\! \centroid^0 \!-\! \tcentroid}$, while it minimizes the first term of \eqref{eq:regularized-primal-obj} among all partitions with volumes $\pvol$.
-Since both $\smash{\cell^0}$ and the softened partition $\cell$ have volumes $\pvol$, their objectives decompose as in \eqref{eq:regularized-decomposition}, whose first two sums recover the first term of \eqref{eq:regularized-primal-obj} and whose last sum is the penalty, equal to $\alpha\,\resid$ for $\smash{\cell^0}$.
+For a partition with volumes $\pvol$, expanding each integral about its cell centroid decomposes the objective \eqref{eq:regularized-primal-obj} at the optimal slacks as
+\begin{equation}
+  \sum\nolimits_i \int_{\cell_i} \norm{\xx \!-\! \centroid_i}^2 d\xx
+  + \sum\nolimits_i \pvol_i \norm{\centroid_i \!-\! \qq_i}^2
+  + \alpha \sum\nolimits_i \pvol_i \norm{\centroid_i \!-\! \tcentroid_i}^2 ,
+  \label{eq:regularized-decomposition}
+\end{equation}
+\ie the quantization error of the cells plus two least-squares terms that pull the centroids towards the sites and towards the targets, respectively.
+Both $\smash{\cell^0}$ and the softened partition $\cell$ have volumes $\pvol$, and in \eqref{eq:regularized-decomposition} the first two sums recover the first term of \eqref{eq:regularized-primal-obj}, while the last sum is the penalty, equal to $\alpha\,\resid$ for $\smash{\cell^0}$.
 The softened partition minimizes the whole objective, so its value of \eqref{eq:regularized-decomposition} is at most that of $\smash{\cell^0}$, while $\smash{\cell^0}$ minimizes the first two sums, so their value is at least as large for $\cell$.
 % 
 Subtracting these two inequalities removes the first two sums of \eqref{eq:regularized-decomposition}, leaving the penalty of $\cell$ at most $\alpha\,\resid$, and dividing by $\alpha \!>\! 0$ yields $\smash{\sum\nolimits_i \pvol_i \norm{\centroid_i - \tcentroid_i}^2 \le \resid}$ for any $\alpha$.
@@ -25,6 +33,7 @@ For each pair of cells, the Cauchy--Schwarz inequality, followed by the residual
     &\le \alpha\,\left(\frac{1}{\pvol_i} \!+\! \frac{1}{\pvol_j}\right)^{\!1/2} \Bigl( \pvol_i \norm{\centroid_i - \tcentroid_i}^2 \!+\! \pvol_j \norm{\centroid_j - \tcentroid_j}^2 \Bigr)^{\!1/2} \\
     &\le \alpha\,\sqrt{\resid\,\left(\frac{1}{\pvol_i} \!+\! \frac{1}{\pvol_j}\right)} .
   \end{aligned}
+  \label{eq:softened-bound-shifts}
 \end{equation}
 By the triangle inequality, the generators then verify
 \begin{equation}
@@ -33,11 +42,22 @@ By the triangle inequality, the generators then verify
     &\ge \norm{\qq_i - \qq_j} - \norm{\shift_i - \shift_j} \\
     &\ge \norm{\qq_i - \qq_j} - \alpha\,\sqrt{\resid\,\bigl(1/\pvol_i + 1/\pvol_j\bigr)} ,
   \end{aligned}
+  \label{eq:softened-bound-generators}
 \end{equation}
 so $\dual_i \!\neq\! \dual_j$ whenever the right-hand side is positive.
-Requiring this for every pair $i \!\neq\! j$ yields the bound \eqref{eq:regularized-distinct}, under which the maximizer of $\jointdual_\alpha$ is a power diagram.
+Requiring this for every pair $i \!\neq\! j$ yields the bound
+\begin{equation}
+  \alpha < \min_{i \neq j} \frac{\norm{\qq_i - \qq_j}}{\sqrt{\resid\,\bigl(1/\pvol_i + 1/\pvol_j\bigr)}} ,
+  \label{eq:regularized-distinct}
+\end{equation}
+under which the maximizer of $\jointdual_\alpha$ is a power diagram.
 
 This bound is conservative, since it bounds the residual of each cell by the residual $\resid$ of all cells.
-In our experiments, however, the volume constraints rarely let the residual of one cell move distant cells, so replacing $\resid$ by the residuals of the two cells of each pair yields the practical estimate \eqref{eq:regularized-practical}, which is not guaranteed, but for which every solve of our experiments converged, while a larger $\alpha$ often converged as well and brought the centroids closer to their targets.
+In our experiments, however, the volume constraints rarely let the residual of one cell move distant cells, so replacing $\resid$ by the residuals of the two cells of each pair in the first inequality of \eqref{eq:softened-bound-shifts} yields the practical estimate
+\begin{equation}
+  \alpha < \min_{i \neq j} \frac{\norm{\qq_i - \qq_j}}{\norm{\centroid^0_i - \tcentroid_i} + \norm{\centroid^0_j - \tcentroid_j}} ,
+  \label{eq:regularized-practical}
+\end{equation}
+which is not guaranteed, but under which every solve of our experiments converged.
 
 \end{document}

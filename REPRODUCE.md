@@ -53,8 +53,12 @@ same CHOLMOD. On the Linux VM that is the VFX-set CHOLMOD 3.0.14, not `external/
 | Fig. foam | `fitting.sh foam` | Mac | ~1 min | — (data: `setup.sh --foam`) |
 | Four-vortex PPa: tab:flow-ppa-long, Figs. flow-ppa-long-gaps/-energy/-alpha (Sec. 5.3) | `ppa_vortex.sh figures` / `run` | Linux VM, 2026-12-02 | ~3 h (JOBS=3) | `experiments/pp2d/data/ppa-long-runs-energy.tgz` (no frames) |
 | Splash PPa: tab:flow-ppa-splash, Figs. flow-ppa-splash-energy/-frames, video | `splash.sh run`, `figures`, `video` | Mac (detblas), 2026-12-03 | ~40 min | — (runs ~830 MB, not in git) |
+| Solver animations (cells, sites, centroids, weight disks and shift arrows per Newton iterate) | `external/bourne/.venv/bin/python benchmarks/synthetic/animate_solve.py --n 100 --noise 2 --volumes uniform` (and `--volumes ovt`) | Mac, 2026-12-05 | ~1 min each | — (`latex/videos/`, not in git) |
 
 ## Notes and known gaps
+
+- **Videos.** Every rendered video (solver animations, PP0 against PP8 in 2D, the 3D drop) is in
+  `latex/videos/` (git-ignored, about 640 MB).
 
 - **Long four-vortex runs.** The paper's runs were launched by hand, not by
   `experiments/pp2d/run_pp_diagram.py`, under other names. `ppa_vortex.sh run` repeats them with

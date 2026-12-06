@@ -565,8 +565,8 @@ _Usage()
                  "  run:        [--frames N] [--every K] [--csv-every K] [--points-every K] [--threads N] [--reproducible] [--retry N] [--no-csv] [--no-energy] [--log]\n"
                  "              [--free-surface] [--no-viscosity] [--reverse-at N]\n"
                  "  integrator: [--integrator powerparticles|softened|gm]\n"
-                 "              [--epsdt C | --stiffness k] [--alpha A] [--sigma S] [--remap] [--gadiagram] [--fdiagram] [--accept-capped] [--fallback] [--reflect-walls]\n"
-                 "  solver:     [--linear-solver cholesky|pcg|pardiso] [--pcgtol T] [--pcgmaxiter N]\n"
+                 "              [--epsdt C | --stiffness k] [--alpha A] [--sigma S] [--remap] [--gadiagram] [--fdiagram] [--accept-capped] [--fallback] [--reflect-walls] [--scheme explicit|be|bdf2]\n"
+                 "  solver:     [--linear-solver cholesky|pcg] [--pcgtol T] [--pcgmaxiter N]\n"
                  "              [--maxiter N] [--volumetol T] [--shifttol T] [--gastart fstart|prevdiagram|prevshift|zeroshift] [--lloydtol T] [--lloyditers N] [--stretchlimit S] [--pairreg R]\n"
                  "  --retry halves a failed step; it only helps Power Particles, since the solves of the softened\n"
                  "  and GM steps are at the positions q^k and do not depend on dt."
@@ -630,6 +630,21 @@ _Main(int argc, char** argv)
         if (a == "--remap") {
             // Power Particles: remap the velocities to the moved sites (IntegratorOptions::_remapVelocities).
             options._remapVelocities = true;
+            continue;
+        }
+        if (a == "--scheme" and k + 1 < argc) {
+            // GMa: the time discretization (IntegratorOptions::_scheme).
+            const std::string s = argv[++k];
+            if (s == "explicit") {
+                options._scheme = PP::IntegratorOptions::Scheme::Explicit;
+            } else if (s == "be") {
+                options._scheme = PP::IntegratorOptions::Scheme::BackwardEuler;
+            } else if (s == "bdf2") {
+                options._scheme = PP::IntegratorOptions::Scheme::Bdf2;
+            } else {
+                std::cerr << "--scheme must be explicit, be or bdf2 (got " << s << ")" << std::endl;
+                return 2;
+            }
             continue;
         }
         if (a == "--reflect-walls") {
@@ -775,11 +790,8 @@ _Main(int argc, char** argv)
             }
         } else if (a == "--linear-solver") {
             // The linear solves of the Newton steps and of the PP pressure (DualSolver::Parameters::_linearSolver).
-            // pardiso needs a build with MKL (SpdSolver::IsAvailable()).
-            ok = v == "cholesky" or v == "pcg" or (v == "pardiso" and PP::SpdSolver::IsAvailable(PP::SpdSolver::Kind::Pardiso));
-            params._solver._linearSolver = v == "pcg"       ? PP::SpdSolver::Kind::Pcg
-                                           : v == "pardiso" ? PP::SpdSolver::Kind::Pardiso
-                                                            : PP::SpdSolver::Kind::Cholesky;
+            ok = v == "cholesky" or v == "pcg";
+            params._solver._linearSolver = v == "pcg" ? PP::SpdSolver::Kind::Pcg : PP::SpdSolver::Kind::Cholesky;
         } else if (a == "--pcgtol") {
             ok = _ParseDouble(v, params._solver._pcgTolerance) and params._solver._pcgTolerance > 0.0;
         } else if (a == "--pcgmaxiter") {
@@ -822,8 +834,9 @@ _Main(int argc, char** argv)
         std::cerr << err << std::endl;
         return 2;
     }
-    if (options._fallback and not (kindName == "powerparticles" and options._fDiagram)) {
-        std::cerr << "--fallback needs --integrator powerparticles and --fdiagram" << std::endl;
+    if (options._fallback and not ((kindName == "powerparticles" and options._fDiagram) or
+                                   (kindName == "gm" and options._gaDiagram))) {
+        std::cerr << "--fallback needs --integrator powerparticles and --fdiagram, or gm and --gadiagram" << std::endl;
         return 2;
     }
     if (dim == 3 and (not checkFrame.empty() or not params._solver._watchFacets.empty())) {
@@ -1247,11 +1260,11 @@ _Main(int argc, char** argv)
             << options._stiffness << "\neps " << (options._stiffness > 0.0 ? 1.0 / std::sqrt(options._stiffness) : 0.0)
             << "\neps_over_dt " << (options._stiffness > 0.0 ? 1.0 / (std::sqrt(options._stiffness) * pp._dt) : 0.0)
             << "\nfree_surface " << (domain.HasFreeSurface() ? "yes" : "no") << "\nsigma " << options._centroidBlend << "\nremap " << (options._remapVelocities ? "yes" : "no")
-            << "\ngadiagram " << (options._gaDiagram ? "yes" : "no") << "\nfallback " << (options._fallback ? "yes" : "no")
-            << "\nlinear_solver "
-            << (params._solver._linearSolver == PP::SpdSolver::Kind::Pcg       ? "pcg"
-                : params._solver._linearSolver == PP::SpdSolver::Kind::Pardiso ? "pardiso"
-                                                                               : "cholesky")
+            << "\ngadiagram " << (options._gaDiagram ? "yes" : "no")
+            << "\nscheme " << (options._scheme == PP::IntegratorOptions::Scheme::Explicit ? "explicit"
+                                : options._scheme == PP::IntegratorOptions::Scheme::BackwardEuler ? "be" : "bdf2")
+            << "\nfallback " << (options._fallback ? "yes" : "no")
+            << "\nlinear_solver " << (params._solver._linearSolver == PP::SpdSolver::Kind::Pcg ? "pcg" : "cholesky")
             << "\npcg_tolerance " << params._solver._pcgTolerance << "\npcg_max_iterations " << params._solver._pcgMaxIterations
             << "\nmax_iterations " << params._solver._maxIterations << "\nvolume_tolerance " << params._solver._volumeTolerance
             << "\nframes " << frames << "\nevery " << every << "\nframe_csv "
@@ -1300,7 +1313,9 @@ _Main(int argc, char** argv)
     // and potential energies are of the same time level: the row of a frame
     // is written at the first step of the next frame, and the last frame is
     // measured with one more solve (Integrator::Measure()).
-    const bool lagged = kinds.at(kindName) != PP::IntegratorKind::PowerParticles;
+    // The implicit GM schemes measure the returned time level in the step (one more solve).
+    const bool lagged = kinds.at(kindName) != PP::IntegratorKind::PowerParticles and
+                        options._scheme == PP::IntegratorOptions::Scheme::Explicit;
     struct Pending
     {
         bool               _active = false;

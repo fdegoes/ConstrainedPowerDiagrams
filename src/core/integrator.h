@@ -27,6 +27,11 @@ struct ParticleState
     // Power Particles only: the pressures of the previous step (unused by
     // the other integrators).
     std::vector<double> _pressures;
+    // GM with IntegratorOptions::_scheme Bdf2: the positions and velocities of the previous time
+    // level and the step that led from it (empty / 0: none, the next step is a backward Euler step).
+    std::vector<double> _prevPositions;
+    std::vector<double> _prevVelocities;
+    double              _prevDt = 0.0;
 };
 
 // Energy and momentum of a particle fluid, to monitor a simulation over
@@ -104,12 +109,28 @@ struct IntegratorOptions
     // solve fails, it resets the shifts to 0 and the weights to GetDefaultWeights (0, or the
     // isolated-ball value with a free surface) and uses that diagram without a solve, with whatever
     // volume error it has (Result::_fallback records the level).
+    // GMa (GMIntegrator with _gaDiagram): a failed G_alpha solve falls back to the diagram of F, and the
+    // step is a step of GM (force kappa (c - q)); level 1.
     bool   _fallback = false;
     // GM and GMa: reflecting walls. A particle whose new position lies outside the domain is mirrored
     // across its closest boundary point, and the normal component of its velocity is flipped (kinetic
     // energy conserved); if the mirror is still outside (a corner), it keeps its position and its
     // velocity is reversed. Off by default.
     bool   _reflectWalls = false;
+    // GMa (GMIntegrator with _gaDiagram, alpha > 0): the time discretization of the Lagrangian
+    // (notes/implicit-gma-proposals.md).
+    //   Explicit       symplectic Euler, the scheme of Gallouet & Merigot (eq:flow-softened-step)
+    //   BackwardEuler  q^{k+1} = qhat + dt^2 f(q^{k+1}), qhat = q^k + dt v^k, v^{k+1} = (q^{k+1} - q^k) / dt
+    //   Bdf2           BDF2 on (q, v): qhat = (4 q^k - q^{k-1}) / 3 + (2 dt / 9)(4 v^k - v^{k-1}),
+    //                  q^{k+1} = qhat + (4 dt^2 / 9) f(q^{k+1}), v^{k+1} = (3 q^{k+1} - 4 q^k + q^{k-1}) / (2 dt);
+    //                  its first step (no previous level, or another dt) is a backward Euler step.
+    // With f = -kappa grad Phi_alpha / (2 Vbar) and the effective step H (dt, or 2 dt / 3), the implicit
+    // equation is the minimization of |q - qhat|^2 / H^2 + kappa Phi_alpha(q), convex for
+    // r = (1 + 1/alpha) kappa H^2 < 1, and equal to one maximization of G_alpha' at qhat (sites and targets
+    // at qhat) with alpha' = (1 - r) / (1/alpha + r), followed by q^{k+1} = qhat + gamma (c - qhat),
+    // gamma = alpha r / (1 + alpha r), c the centroids of that diagram. The step fails if r >= 1.
+    enum class Scheme { Explicit, BackwardEuler, Bdf2 };
+    Scheme _scheme = Scheme::Explicit;
     // GMa: start of the G_alpha solve of each step (latex/results.tex, sec:results-flows, solver study).
     //   FStart        u = 0 and the weights of an F solve at q^k, warm-started from lambda^k
     //   PrevDiagram   the diagram of the previous step at the moved sites, u = p^{k-1} - q^k (no F solve;

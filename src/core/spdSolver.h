@@ -23,10 +23,6 @@ namespace PP
 //    cap, a residual of at most 0.5 is accepted (an inexact Newton step,
 //    still an ascent direction of the quadratic model); a larger one sets
 //    info() to NoConvergence. Single-threaded, hence deterministic.
-//  - Pardiso: MKL PARDISO's sparse Cholesky (exact solves), with the threads
-//    of SetMaxThreads() (all cores if 0), reproducible at a fixed thread
-//    count (its CNR mode). Only in builds with MKL (IsAvailable()); otherwise
-//    analyzePattern() sets info() to InvalidInput.
 class SpdSolver
 {
 public:
@@ -37,11 +33,7 @@ public:
     {
         Cholesky,
         Pcg,
-        Pardiso,
     };
-
-    // Whether this build has the method (Pardiso needs MKL).
-    static bool IsAvailable(Kind kind);
 
     explicit SpdSolver(int blockSize = 1);
     ~SpdSolver();
@@ -68,33 +60,30 @@ public:
     // solve stops with a relative residual above 0.5.
     Eigen::ComputationInfo info() const { return _info; }
 
-    // A^-1 b (exact with Cholesky and Pardiso; to the tolerance with Pcg).
+    // A^-1 b (exact with Cholesky; to the tolerance with Pcg).
     Vector solve(const Vector& b) const;
 
     // Pcg: the conjugate-gradient iterations of the solves since the last
-    // ResetIterations() (0 with Cholesky and Pardiso).
+    // ResetIterations() (0 with Cholesky).
     int GetIterations() const { return _iterations; }
     void ResetIterations() { _iterations = 0; }
 
 private:
     struct Pcg;
-    struct Pardiso;
     Kind                           _kind = Kind::Cholesky;
     double                         _tolerance = 1e-3;
     int                            _maxIterations = 1000;
     int                            _blockSize = 1;
     std::unique_ptr<SparseCholesky> _cholesky;
     std::unique_ptr<Pcg>           _pcg;
-    std::unique_ptr<Pardiso>       _pardiso;
     mutable Eigen::ComputationInfo _info = Eigen::InvalidInput;
     mutable int                    _iterations = 0;
 };
 
 // Solves A X = B column by column (lower triangle of A read) with sparse
 // Cholesky, or with conjugate gradients to the relative residual 1e-10 (kind
-// Pcg; Cholesky for all the columns if one does not get there), or with MKL
-// PARDISO (kind Pardiso; Cholesky if it fails); false if A is not positive
-// definite.
+// Pcg; Cholesky for all the columns if one does not get there); false if A is
+// not positive definite.
 bool SolveSpd(const Eigen::SparseMatrix<double>& A, const Eigen::MatrixXd& B, Eigen::MatrixXd& X,
               SpdSolver::Kind kind = SpdSolver::Kind::Cholesky);
 

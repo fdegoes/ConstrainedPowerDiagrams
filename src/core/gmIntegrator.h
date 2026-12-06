@@ -56,8 +56,12 @@ private:
     // The volume solve (or the G_alpha solve with _gaDiagram) at the positions of cur, warm-started
     // from its diagram: shifts and weights on return, the diagram in res._solve.
     // dt > 0: the step from the previous state (for IntegratorOptions::_gaStart); 0: no previous step.
+    // forceF: the volume solve (the diagram of F) even with _gaDiagram, for IntegratorOptions::_fallback.
+    // alpha > 0: the stiffness of the G_alpha solve instead of IntegratorOptions::_alpha (implicit schemes).
     bool _Solve(const ParticleState& cur, std::vector<double>& shifts, std::vector<double>& weights, double dt,
-                Result& res) const;
+                Result& res, bool forceF = false, double alpha = -1.0) const;
+    // The step of IntegratorOptions::_scheme BackwardEuler or Bdf2.
+    Result _ImplicitStep(ParticleState& state, double dt) const;
 
 public:
     // GMa: the steps whose start from the previous step (IntegratorOptions::_gaStart) failed, and

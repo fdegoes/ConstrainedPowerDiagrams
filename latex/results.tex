@@ -117,7 +117,7 @@ On our 2D synthetic cases with seed 1, with a cap of $60$\,s per run, none of th
 We now consider targets that no power diagram realizes, for which $\jointdual$ has no maximizer and we compute a fit as the maximizer of the softened objective $\jointdual_\alpha$ (\S\ref{sec:regularized-joint}), whose cells have exactly the prescribed volumes while their centroids approach the targets as $\alpha$ grows.
 
 \paragraph{Choice of $\alpha$}
-On synthetic cases with perturbed targets in 2D and 3D and on the perturbed examples of \citet{Bourne2025Inverting}, the generators remained distinct up to at least $1.5$ times the estimate \eqref{eq:regularized-practical}, which exceeds the bound \eqref{eq:regularized-distinct} by factors of $2$ to $20$, and the solves failed only when the stiffness pulled two generators together (\suppsecref{sec:supp-results}).
+On synthetic cases with perturbed targets in 2D and 3D and on the perturbed examples of \citet{Bourne2025Inverting}, the generators remained distinct up to at least $1.5$ times the practical estimate of \appref{sec:appendix-softened-bound}, which exceeds its guaranteed bound by factors of $2$ to $20$, and the solves failed only when the stiffness pulled two generators together (\suppsecref{sec:supp-results}).
 In the following examples, we start from $0.99$ times the estimate.
 
 \paragraph{Grains}
@@ -128,7 +128,7 @@ These data are achievable (\S\ref{sec:background}) but not realizable in general
 \citet{Bourne2025Inverting} and \citet{Bourne2026ConvexOrder} distribute an EBSD map of a single-phase steel with $n \!=\! 243$ grains in a $252.25\,\mu\mathrm{m}$ square, provided to them by Tata Steel.
 % Numbers: benchmarks/bourne/results/ebsd-own-mac-2026-12-04/summary.md (run_ebsd.py --own-rules, Mac, 2026-12-05; our residuals evaluated at every iterate
 % of their runs) and ebsd-common-mac-2026-12-04 (FW continued to the 600 s cap: shift residual 1.2e-5)
-On it, the estimate \eqref{eq:regularized-practical} is $\alpha \!=\! 0.94$, $62$ times the bound \eqref{eq:regularized-distinct}, and maximizing $\jointdual_\alpha$ at $0.99$ times the estimate converges in $6$ iterations (Fig.~\ref{fig:ebsd}).
+On it, the practical estimate of $\alpha$ is $0.94$, $62$ times the guaranteed bound, and maximizing $\jointdual_\alpha$ at $0.99$ times the estimate converges in $6$ iterations (Fig.~\ref{fig:ebsd}).
 The fitted cells have exactly the measured areas, and their centroids move by a median of $0.09$ grain sizes and at most $1.2$ grain sizes, the largest moves occurring for the smallest grains.
 At the same $\alpha$, the Frank--Wolfe iterations of \citet{Bourne2026ConvexOrder} stop on their gap rule after $13$ iterations, at a residual of $\jointdual_\alpha$ of $3 \cdot 10^{-2}$, and, when continued, stall at about $10^{-5}$.
 With their setting $\alpha \!=\! 9$, ten times the estimate, no method converges: their gap rule stops Frank--Wolfe after about $400$ iterations at a residual of $0.2$, and our damped Newton steps stop making progress.
@@ -140,7 +140,7 @@ With their setting $\alpha \!=\! 9$, ten times the estimate, no method converges
   \makebox[0.34\columnwidth]{\sffamily\small\bfseries measured grains}\hfill\makebox[0.34\columnwidth]{\sffamily\small\bfseries our fit}
   \caption{%
     Reconstruction of a measured grain map of $243$ grains \cite{Bourne2025Inverting}.
-    No power diagram has the measured areas and centroids exactly, so we maximize our softened objective, with $\alpha$ at $0.99$ times the practical bound \eqref{eq:regularized-practical}, which converges in $6$ Newton iterations.
+    No power diagram has the measured areas and centroids exactly, so we maximize our softened objective, with $\alpha$ at $0.99$ times the practical estimate, which converges in $6$ Newton iterations.
     The fitted cells, colored as the measured grains at their centroids, have exactly the measured areas, while their centroids move by a median of $0.09$ grain sizes and at most $1.2$ grain sizes, the largest moves occurring for the smallest grains.
     The inset magnifies the square outlined in black in both maps, with the measured centroids as black dots and the fitted ones as circles.
   }
@@ -154,7 +154,7 @@ Such models also enable inverse problems, such as matching a simulated foam to a
 As reported in their paper, this reduces the sum of the squared distances between the two sets of vertices from $0.28$ to $0.034$, in units of half the image height, in $77$ iterations of L-BFGS and $13$\,s.
 We instead fit the areas and centroids of the annotated cells by maximizing $\jointdual_\alpha$ from sites at the centroids, and measure their objective on our diagrams (Fig.~\ref{fig:foam}), with timings on a laptop.
 The power diagram with the annotated areas alone and sites at the centroids already scores $0.029$.
-At $0.99$ times the estimate \eqref{eq:regularized-practical}, our fit converges in $8$ iterations and $4$\,ms and scores $0.014$, and since the solves converge beyond the estimate, ten times the estimate lowers the score to $0.0079$ in $25$ iterations and $9$\,ms, four times below theirs.
+At $0.99$ times the practical estimate, our fit converges in $8$ iterations and $4$\,ms and scores $0.014$, and since the solves converge beyond the estimate, ten times the estimate lowers the score to $0.0079$ in $25$ iterations and $9$\,ms, four times below theirs.
 Larger values of $\alpha$ hardly improve it further, since the foam is not exactly a power diagram, and the solves fail beyond about $60$ times the estimate.
 
 % benchmarks/figures/plot_foam.py; data: external/VoronoiCellSim (Apache-2.0), Projects/VoronoiFoam/resource/ronan.{jpg,txt}
@@ -167,7 +167,7 @@ Larger values of $\alpha$ hardly improve it further, since the foam is not exact
     \includegraphics[width=0.485\columnwidth]{figures/foam-fit} \\
   \end{tabular}
   \caption{%
-    A photo of a 2D soap foam with the annotated cells of \citet{Numerow2024DiffVoronoi} (left, from their code) and our fit (right): the power diagram that maximizes $\jointdual_\alpha$ for the areas and centroids of the annotated cells, with $\alpha$ at ten times the estimate \eqref{eq:regularized-practical}, has exactly the annotated areas, and its centroids miss the annotated ones by a median of $0.017$ cell sizes.
+    A photo of a 2D soap foam with the annotated cells of \citet{Numerow2024DiffVoronoi} (left, from their code) and our fit (right): the power diagram that maximizes $\jointdual_\alpha$ for the areas and centroids of the annotated cells, with $\alpha$ at ten times the practical estimate, has exactly the annotated areas, and its centroids miss the annotated ones by a median of $0.017$ cell sizes.
   }
   \label{fig:foam}
 \end{figure}
@@ -189,6 +189,7 @@ Each time step of length $\tstep$ maximizes $\dualenergy$ with the sites $\qq^k$
   \label{eq:flow-pp-step}
 \end{equation}
 The sites at the start of each step thus lie $\smash{\tstep\,\norm{\vel^k_i}}$ away from the centroids of the previous diagram, and nothing controls the gaps $\smash{\norm{\centroid_i - \qq_i}}$ of the diagram of the new sites.
+The variational counterpart of \citet{Gallouet2018Lagrangian} replaces the projection and the relocation by a force that pulls each particle towards its centroid, but it lets the particles cluster as the flow deforms, with gaps ten times and velocity errors five times those of PP$_0$ on the four-vortex flow, and its implicit discretization with the softened centroids reduces to a step of Power Particles (\suppsecref{sec:supp-gm}); we therefore sharpen the centroids of Power Particles.
 We replace the maximization of $\dualenergy$ with the one of $\jointdual_\alpha$ (\S\ref{sec:regularized-joint}) with both the sites and the prescribed centroids at the particles $\qq^k$, and keep every other part of the method, using the generators $\smash{\dual^k_i = \qq^k_i + \shift^k_i}$ of this diagram in the projection and its centroids in \eqref{eq:flow-pp-step}.
 By \eqref{eq:regularized-primal} with $\tcentroid \!=\! \qq$, this diagram minimizes the transport cost to the sites plus $\alpha$ times the centroid residual $\smash{\sum_i \pvol_i \norm{\centroid_i - \qq_i}^2}$, so its centroids lie closer to the sites, while its volumes are enforced to the same accuracy, since the weight gradient of $\jointdual_\alpha$ is the one of $\dualenergy$; $\alpha \!\to\! 0$ recovers the original method.
 We denote this variant by PP$_\alpha$, with PP$_0$ the original one, and set
