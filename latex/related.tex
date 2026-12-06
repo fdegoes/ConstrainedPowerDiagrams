@@ -5,30 +5,26 @@
 \section{Related Work}
 \label{sec:related}
 
-Power diagrams have been studied extensively (see, \eg, \cite{Aurenhammer1987PowerDiagrams, PlateauHolleville2026Tutorial}), so we restrict our discussion to the works most closely related to ours.
-
-\paragraph{Centroidal tessellations.}
-Centroidal Voronoi tessellations, whose sites coincide with the centroids of their cells, are the stationary points of the quantization error \cite{Lloyd1982Quantization}, classically computed by Lloyd's algorithm with linear convergence.
-\citet{Liu2009CVT} minimized this error by quasi-Newton methods, while \citet{Budninskiy2016OVT} extended these tessellations to anisotropic cell complexes.
-In these works, the centroids are tied to the sites rather than prescribed independently.
+Power diagrams have been studied extensively (see, \eg, \cite{Aurenhammer1987PowerDiagrams, Levy2026Course}), so we restrict our discussion to the works most closely related to ours.
 
 \paragraph{Prescribed volumes.}
-\citet{Aurenhammer1998Minkowski} proved that, for fixed sites, the weights of the power diagram with prescribed volumes maximize a concave function, which links power diagrams to semi-discrete optimal transport.
-\citet{deGoes2012BlueNoise} derived its Hessian and combined Newton steps with Lloyd iterations for blue noise sampling, later accelerated by \citet{Xin2016CentroidalPower}, while \citet{Levy2015Numerical, Levy2025LargeScale} scaled quasi-Newton and Newton solvers to large 3D problems.
-We follow this line of work, with the centroids as additional constraints and the shifts as their multipliers.
+For fixed sites, the weights of the power diagram with prescribed volumes maximize a concave function \cite{Aurenhammer1998Minkowski}, the dual of semi-discrete optimal transport.
+It was first maximized by quasi-Newton iterations with a multiscale initialization \cite{Merigot2011Multiscale}, then by Newton's method with its sparse Hessian \cite{deGoes2012BlueNoise}, which now scales to hundreds of millions of cells \cite{Levy2025LargeScale}.
+We extend this concave formulation and its Newton solver to centroid constraints, with the shifts as their multipliers.
+
+\paragraph{Relaxation to the centroids.}
+Most methods control the centroids indirectly, by moving each site towards the centroid of its cell: Lloyd's algorithm \cite{Lloyd1982Quantization} and quasi-Newton iterations \cite{Liu2009CVT} compute centroidal Voronoi tessellations, and alternating or nesting a weight solve adds prescribed volumes, for blue noise \cite{deGoes2012BlueNoise}, capacity constraints \cite{Xin2016CentroidalPower} and anisotropic meshes \cite{Budninskiy2016OVT}.
+Their centroids converge to the sites, whereas we prescribe them as independent targets.
 
 \paragraph{Power Particles.}
-\citet{deGoes2015PowerParticles} discretized an incompressible fluid as a moving power diagram whose weights fix the cell volumes, while the sites are advected from the cell centroids.
-\citet{Gallouet2018Lagrangian} proposed a variational counterpart for the Euler equations, in which a penalty pulls each particle towards the centroid of its cell.
-Subsequent works handled free surfaces \cite{Levy2022PartialOT, PlateauHolleville2026MorePower}, and \citet{Qu2022PowerPIC} replaced the cells by entropy-regularized power kernels for particle-grid transfers, also for inelastic flows \cite{Qu2023PowerPlastics}.
-We keep the scheme of Power Particles and only replace the diagram of each step.
+\citet{deGoes2015PowerParticles} discretized an incompressible fluid as a moving power diagram with prescribed volumes, whose sites are relocated to the advected centroids at every step, and \citet{Gallouet2018Lagrangian} proposed a variational counterpart in which a spring pulls each particle towards its centroid.
+Later works ran it on GPUs \cite{Zhai2020GPU}, handled free surfaces \cite{Levy2022PartialOT, PlateauHolleville2026MorePower}, and replaced the cells by entropy-regularized kernels for particle-grid transfers \cite{Qu2022PowerPIC, Qu2023PowerPlastics}.
+We keep the scheme of Power Particles and replace the diagram of each step with one whose centroids are prescribed at the particles.
 
-\paragraph{Centroid constraints.}
-In materials science, polycrystals are commonly modeled by power diagrams fitted to measured grain volumes and centroids \cite{Lyckegaard2011Laguerre, Quey2018Optimal, Spettl2016Fitting, Petrich2019Reconstruction, Alpers2023GrainMaps}, or by their anisotropic generalizations \cite{Alpers2015Generalized}.
-These fits minimize the misassigned voxels \cite{Spettl2016Fitting} or the volume and centroid errors \cite{Petrich2019Reconstruction, Quey2018Optimal} over the generators and weights by the cross-entropy method or derivative-free searches, solve linear programs over the voxels \cite{Alpers2023GrainMaps}, or place the generators at the measured centroids \cite{Teferra2018Direct}.
-\citet{Bourne2025Inverting} showed that these volumes and centroids determine a power diagram uniquely, recovered it by maximizing a function concave in the sites alone, whose every evaluation requires a volume solve, and fitted unrealizable data by minimizing the non-convex centroid residual.
-\citet{Bourne2026ConvexOrder} then showed that the centroids achievable with prescribed volumes form a convex set, a continuous counterpart of the gravity bodies of \citet{Brieden2012GravityBodies}, whose exposed points are the centroids of power diagrams.
-They fitted targets by projecting dilated targets onto this set with Frank--Wolfe iterations, and characterized the irreducible diagrams, which admit no coarser power diagram whose cells are unions of theirs.
-In contrast, we give the centroids multipliers of their own, which turns these problems into unconstrained maximizations, jointly concave in the shifts and the weights, solved by Newton's method, and we decide reducibility from the cells of a given diagram.
+\paragraph{Prescribed centroids.}
+In materials science, power diagrams model polycrystals \cite{Lyckegaard2011Laguerre} and are fitted to measured grain volumes and centroids by placing the generators at the centroids \cite{Teferra2018Direct}, by stochastic or derivative-free searches \cite{Spettl2016Fitting, Quey2018Optimal, Petrich2019Reconstruction}, or by linear programs over the voxels \cite{Alpers2015Generalized, Alpers2023GrainMaps}.
+\citet{Bourne2025Inverting} showed that the volumes and centroids determine a power diagram uniquely, recovered it by maximizing a function concave in the sites alone with a quasi-Newton method, each evaluation of which requires a volume solve, and fitted unrealizable data by minimizing the non-convex centroid residual.
+\citet{Bourne2026ConvexOrder} then showed that the achievable centroids form a convex set, the continuous counterpart of the gravity bodies of \citet{Brieden2012GravityBodies}, whose exposed points are the centroids of power diagrams, fitted targets by first-order projections of dilated targets onto it, and characterized the irreducible diagrams.
+We instead give the centroids multipliers of their own, which turns these problems into unconstrained maximizations, jointly concave in the shifts and the weights, solved by Newton's method, and we decide reducibility from the cells of a given diagram.
 
 \end{document}

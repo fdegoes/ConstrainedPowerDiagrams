@@ -101,11 +101,11 @@
 % References into the appendices (options.tex: in the paper or in the supplemental material)
 % (the labels of the supplemental material are read with the prefix S-, main.tex)
 \newcommand{\applabel}[1]{\ifappendicesinpaper#1\else S-#1\fi}
-\newcommand{\appref}[1]{\ifappendicesinpaper Appendix~\ref{#1}\else Sec.~\ref{S-#1} of the supplemental material\fi}
+\newcommand{\appref}[1]{\ifappendicesinpaper Appendix~\ref{#1}\else \S\ref{S-#1} of the supplemental material\fi}
 \newcommand{\appalgref}[1]{Algorithm~\ref{\applabel{#1}}\ifappendicesinpaper\else{} of the supplemental material\fi}
 \newcommand{\appfigref}[2]{Figure~\ref{\applabel{#1}}#2\ifappendicesinpaper\else{} of the supplemental material\fi}
 % References to the rest of the supplemental material (results-supp.tex, the flow experiments)
-\newcommand{\suppsecref}[1]{Sec.~\ref{S-#1} of the supplemental material}
+\newcommand{\suppsecref}[1]{\S\ref{S-#1} of the supplemental material}
 \newcommand{\suppfigref}[1]{Fig.~\ref{S-#1} of the supplemental material}
 
 % Software libraries, e.g. \lib{Eigen}

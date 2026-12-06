@@ -227,6 +227,7 @@ Expanding each integral about its cell centroid, with exact volumes, and droppin
   \label{eq:regularized-projection}
 \end{equation}
 Therefore, maximizing $\jointdual_\alpha$ returns the partition whose centroids $\centroid$ are the closest to the \emph{pushed targets} $\smash{\tcentroid + \qq/\alpha}$ within $\achievable$ in the volume-weighted least-squares sense.
+In the generators, the same softening is a proximal step: the added term in \eqref{eq:regularized-dual} penalizes the distance from the generators to the sites, so maximizing $\jointdual_\alpha$ is a proximal step on $\jointdual$ centred at the sites \cite{Rockafellar1976Proximal}, which tends to the maximization of $\jointdual$ as $\alpha \!\to\! \infty$, as the pushed targets tend to the targets.
 
 % \revnote{Paragraph commented out (2026-12-03), not used in the experiments: iterated softening; tested in experiments/prox/run_prox.py.}
 % Lastly, since the added term in \eqref{eq:regularized-dual} penalizes the distance from the generators to the sites, maximizing $\jointdual_\alpha$ is a proximal step on $\jointdual$ in the generators, centred at the sites \cite{Rockafellar1976Proximal}.

@@ -5,17 +5,14 @@
 \section{Introduction}
 \label{sec:intro}
 
-Power diagrams partition space into convex cells, one per weighted site, and have found many applications across computer graphics and computational science \cite{Aurenhammer1987PowerDiagrams}.
-They underlie blue noise sampling \cite{deGoes2012BlueNoise}, capacity-constrained centroidal tessellations \cite{Xin2016CentroidalPower} and anisotropic meshing \cite{Budninskiy2016OVT}, solve semi-discrete optimal transport for up to hundreds of millions of points \cite{Aurenhammer1998Minkowski, Levy2015Numerical, Nikakhtar2023Biased, Levy2025LargeScale}, model the grains of polycrystalline materials \cite{Lyckegaard2011Laguerre, Quey2018Optimal}, and discretize incompressible fluids as moving cells \cite{deGoes2015PowerParticles, Gallouet2018Lagrangian, PlateauHolleville2026Tutorial}.
-A key feature of power diagrams is that their weights offer a precise control over the volumes of the cells.
-For fixed sites, the weights that realize prescribed volumes maximize a concave function \cite{Aurenhammer1998Minkowski}, whose gradient is the volume residual and whose Hessian is a sparse facet-based Laplacian \cite{deGoes2012BlueNoise}, so that Newton-type methods compute them efficiently \cite{Levy2015Numerical, Levy2025LargeScale}.
+Power diagrams partition space into convex cells, each determined by a site and its weight \cite{Aurenhammer1987PowerDiagrams}.
+A key feature is the precise control that the weights offer over the volumes of the cells: for fixed sites, the weights that realize prescribed volumes maximize a concave function \cite{Aurenhammer1998Minkowski}, which Newton-type methods solve efficiently, up to hundreds of millions of cells \cite{Levy2015Numerical, Levy2025LargeScale}.
+This has led to applications in geometry processing and fabrication \cite{deGoes2012BlueNoise, Liu2013SelfSupporting, Schwartzburg2014Caustics, Xin2016CentroidalPower, Budninskiy2016OVT}, computational physics \cite{deGoes2015PowerParticles, Gallouet2018Lagrangian, Levy2022PartialOT, Nikakhtar2023Biased} and materials science \cite{Quey2018Optimal, Alpers2023GrainMaps, Bourne2025Inverting}.
 
-The \emph{centroids} of the cells matter as much, but they are mostly controlled only indirectly.
-Sampling, meshing and fluid simulation need well-spaced cells, which they obtain by moving each site towards the centroid of its cell, with Lloyd-type relaxations or quasi-Newton minimizations of the quantization error \cite{Lloyd1982Quantization, Liu2009CVT, deGoes2012BlueNoise, Xin2016CentroidalPower, Budninskiy2016OVT}, or, in fluids, with a relocation step or a restoring force at every time step \cite{deGoes2015PowerParticles, Gallouet2018Lagrangian}, so that the centroids follow the sites instead of being prescribed.
-Materials science, in contrast, prescribes them: X-ray diffraction measures the volumes and centroids of the grains of a polycrystal without their shapes, and grain maps give them by counting pixels, so reconstructing the microstructure amounts to finding a power diagram with these volumes and centroids, or the best fit to them \cite{Lyckegaard2011Laguerre, Spettl2016Fitting, Petrich2019Reconstruction, Alpers2023GrainMaps, Bourne2025Inverting}.
-For such targets, earlier fitting methods search over the generators with stochastic or derivative-free optimizers \cite{Petrich2019Reconstruction, Quey2018Optimal}, or place them at the measured centroids \cite{Teferra2018Direct}; \citet{Bourne2025Inverting} maximize a function concave in the sites alone with a constrained quasi-Newton method, with the weights eliminated by a volume solve, and fit unrealizable data by minimizing a non-convex centroid residual, which only finds local solutions.
-\citet{Bourne2026ConvexOrder} solve a convex projection of dilated targets by first-order iterations, which only reach the targets up to an error that decreases with the dilation factor.
-Both require a full volume solve at every iteration, and neither handles centroid constraints without volume constraints.
+The centroids of the cells matter as much, but they are controlled only indirectly.
+Many applications move the sites towards the centroids of their cells to produce well-spaced partitions, by Lloyd-type relaxations \cite{Lloyd1982Quantization, Liu2009CVT, deGoes2012BlueNoise} or, in fluids, by relocating the particles at every time step \cite{deGoes2015PowerParticles}, so that the centroids follow the sites instead of being prescribed.
+Others reconstruct power diagrams from measured centroids, such as those of the grains of a polycrystal \cite{Lyckegaard2011Laguerre, Spettl2016Fitting, Petrich2019Reconstruction, Alpers2023GrainMaps}.
+The methods that prescribe centroids, however, rely on non-convex or derivative-free searches \cite{Petrich2019Reconstruction, Quey2018Optimal}, on quasi-Newton iterations over the sites, each nested with a volume solve \cite{Bourne2025Inverting}, or on first-order projections that reach the targets only up to an error set by a dilation \cite{Bourne2026ConvexOrder}.
 
 \begin{figure}[t]
   \centering
@@ -29,20 +26,16 @@ Both require a full volume solve at every iteration, and neither handles centroi
 \end{figure}
 
 In this paper, we show that prescribing centroids is as tractable as prescribing volumes.
-We enforce the centroid constraints with Lagrange multipliers that shift the sites, so that the partition minimizing the Lagrangian is again a power diagram, now of shifted sites (Fig.~\ref{fig:intro}).
-The constrained problem thus becomes the unconstrained maximization of a concave function of the shifts, whose gradient is the centroid residual and whose maximizer yields a unique power diagram whenever one exists.
-Treating the weights as additional multipliers extends this centroid-only formulation to volume and centroid constraints, with an objective jointly concave in the shifts and the weights, which one Newton method maximizes over both, and softening the centroid constraints with a quadratic penalty keeps the problem concave with a unique maximizer for any targets.
-We completely characterize the Hessian null-spaces of these objectives from the dual graph of the power diagram, whose cut cells add localized homotheties to the global ones, and which, for convex domains, decide whether the diagram is reducible in the sense of \citet{Bourne2026ConvexOrder}.
-
-We use these objectives to reconstruct power diagrams from realizable volumes and centroids, which our Newton solver recovers to the requested accuracy in 2D and 3D, and to fit measured grain maps and foams, which no power diagram realizes.
-As an application to fluids, we sharpen the centroids of Power Particles \cite{deGoes2015PowerParticles} by replacing the volume-constrained diagram of each time step with the maximizer of our softened objective, with the prescribed centroids at the particles, which reaches the centroid accuracy of the original method with a several times larger time step, and dissipates less energy in a splash with a free surface.
-
-In summary, the technical contributions of our work are:
+We enforce the centroid constraints with Lagrange multipliers that shift the sites, so that the partition minimizing the Lagrangian is again a power diagram, now of the shifted sites (Fig.~\ref{fig:intro}).
+With the weights as the multipliers of the volume constraints, the constrained problem becomes the unconstrained maximization of a function jointly concave in the shifts and the weights, whose gradient is the volume and centroid residual, and whose maximizer is the unique power diagram with these volumes and centroids whenever one exists.
+With it, we reconstruct power diagrams in 2D and 3D to a tolerance that prior methods do not reach, fit measured grain maps and foams, and sharpen the centroids of Power Particles \cite{deGoes2015PowerParticles}.
+Our contributions are:
 \begin{itemize}
-  \item A formulation of power diagrams with prescribed centroids, alone or jointly with prescribed volumes, as the unconstrained maximization of a concave function, with a softened variant for unrealizable targets (\S\ref{sec:contributions}).
-  \item Closed-form gradients and Hessians of these objectives, and a complete characterization of their null-spaces that yields a criterion for reducible power diagrams (\S\ref{sec:contributions}).
-  \item A Newton solver with safeguards for close generators (\S\ref{sec:implementation}), which we compare with \citet{Bourne2025Inverting, Bourne2026ConvexOrder} on the reconstruction of power diagrams (\S\ref{sec:results}).
-  \item An application to Power Particles \cite{deGoes2015PowerParticles}, which sharpens its centroids by replacing the volume-constrained diagram of each step with the one of our softened objective (\S\ref{sec:results-flows}).
+  \item a concave maximization that recovers power diagrams from prescribed volumes and centroids jointly (\S\ref{sec:joint-constraints});
+  \item a softened formulation with a unique maximizer for any targets, including unrealizable ones, which is a proximal step on the concave one and recovers it as $\alpha \!\to\! \infty$ (\S\ref{sec:regularized-joint});
+  \item a Newton solver for both, with closed-form derivatives and safeguards for close generators, which updates the shifts and the weights jointly with exact second derivatives, whereas prior methods for prescribed centroids are first-order or quasi-Newton over the sites (\S\ref{sec:implementation});
+  \item a complete characterization of the Hessian null-spaces, which decides whether a power diagram is reducible (\S\ref{sec:joint-constraints} and \S\ref{sec:remarks});
+  \item applications that reduce the gap between the centroids and the sites, which lets Power Particles reach its centroid accuracy with a several times larger time step (\S\ref{sec:results-flows}).
 \end{itemize}
 
 \end{document}
