@@ -66,17 +66,18 @@
 \input{alias}
 
 %% --- Front matter ---------------------------------------------------------
-\usepackage{xr}  % references to the equations, sections and figures of the paper (main.aux)
-\externaldocument{main}
+\usepackage{xr-hyper}  % references to the equations, sections and figures of the paper (main.aux), linked to main.pdf
+\externaldocument{main}[main.pdf]
+\usepackage{refcount}  % the equations continue the numbering of the paper (main-last-equation, written by main.tex)
 \begin{document}
 
-\title{Power Diagrams with Centroid Constraints: Supplemental Material}
+\title{Supplemental Material\\Power Diagrams with Centroid Constraints}
 \maketitle
+\setcounter{equation}{\getrefnumber{main-last-equation}}  % continue the equation numbers of the paper
 
 \revnote{Assembled on 2026-12-04 from the former Sec.~5 (flow\_v17.tex) and the former subsection ``Incompressible Flows'' of the Results (results\_backup-2026-12-04.tex), which the paper replaces by its \S6.3. References to the paper resolve through the xr package (compile main.tex first). The labels inside the moved text still point to their old names; check them against the paper before submission.}
 \ifappendicesinpaper\else
 \renewcommand{\thesection}{S\arabic{section}}
-\renewcommand{\theequation}{S\arabic{equation}}
 \renewcommand{\thefigure}{S\arabic{figure}}
 \renewcommand{\thetable}{S\arabic{table}}
 \renewcommand{\thealgorithm}{S\arabic{algorithm}}

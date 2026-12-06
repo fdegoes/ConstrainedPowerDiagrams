@@ -64,8 +64,12 @@
 %% --- Custom notation ------------------------------------------------------
 \input{options}
 \input{alias}
-\usepackage{xr}  % references into the supplemental material (supplemental.aux), with the prefix S-
-\externaldocument[S-]{supplemental}
+\usepackage{xr-hyper}  % references into the supplemental material (supplemental.aux), with the prefix S-, linked to supplemental.pdf
+\externaldocument[S-]{supplemental}[supplemental.pdf]
+% The last equation number of the paper, for the supplemental material to continue the numbering (refcount there).
+\makeatletter
+\AtEndDocument{\immediate\write\@auxout{\string\newlabel{main-last-equation}{{\the\value{equation}}{}{}{}{}}}}
+\makeatother
 
 %% --- Front matter ---------------------------------------------------------
 \begin{document}
