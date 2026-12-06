@@ -819,8 +819,9 @@ _Main(int argc, char** argv)
         std::cerr << err << std::endl;
         return 2;
     }
-    if (options._fallback and not (kindName == "powerparticles" and options._fDiagram)) {
-        std::cerr << "--fallback needs --integrator powerparticles and --fdiagram" << std::endl;
+    if (options._fallback and not ((kindName == "powerparticles" and options._fDiagram) or
+                                   (kindName == "gm" and options._gaDiagram))) {
+        std::cerr << "--fallback needs --integrator powerparticles and --fdiagram, or gm and --gadiagram" << std::endl;
         return 2;
     }
     if (dim == 3 and (not checkFrame.empty() or not params._solver._watchFacets.empty())) {

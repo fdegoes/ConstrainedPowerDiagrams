@@ -104,6 +104,8 @@ struct IntegratorOptions
     // solve fails, it resets the shifts to 0 and the weights to GetDefaultWeights (0, or the
     // isolated-ball value with a free surface) and uses that diagram without a solve, with whatever
     // volume error it has (Result::_fallback records the level).
+    // GMa (GMIntegrator with _gaDiagram): a failed G_alpha solve falls back to the diagram of F, and the
+    // step is a step of GM (force kappa (c - q)); level 1.
     bool   _fallback = false;
     // GM and GMa: reflecting walls. A particle whose new position lies outside the domain is mirrored
     // across its closest boundary point, and the normal component of its velocity is flipped (kinetic

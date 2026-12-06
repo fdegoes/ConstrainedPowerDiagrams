@@ -13,11 +13,12 @@ GMIntegrator::_Solve(
     std::vector<double>& shifts,
     std::vector<double>& weights,
     double dt,
-    Result& res) const
+    Result& res,
+    bool forceF) const
 {
     std::vector<double> p, warm;
     _GetDiagram(cur, p, warm);
-    if (_options._gaDiagram) {
+    if (_options._gaDiagram and not forceF) {
         // GMa: the maximizer of G_alpha at the sites, from the F solve warm-started from lambda^k, or
         // from the previous step (IntegratorOptions::_gaStart). The state holds the previous diagram at
         // the moved sites, u = p^{k-1} - q^k, and q^k - q^{k-1} = dt v^k.
@@ -128,7 +129,13 @@ GMIntegrator::Measure(const ParticleState& state, FlowMeasures& measures, std::s
     Result res;
     ParticleState s;
     std::vector<double> shifts, weights;
-    if (not _Prepare(state, s, res) or not _Solve(s, shifts, weights, 0.0, res)) {
+    if (not _Prepare(state, s, res)) {
+        err = res._error;
+        return false;
+    }
+    // With _fallback, a failed G_alpha solve is measured on the diagram of F, as Step does.
+    if (not _Solve(s, shifts, weights, 0.0, res) and
+        not (_options._fallback and _options._gaDiagram and _Solve(s, shifts, weights, 0.0, res, true))) {
         err = res._error;
         return false;
     }
@@ -148,8 +155,22 @@ GMIntegrator::Step(ParticleState& state, double dt) const
     std::vector<double> shifts, weights;
     // Before the gravity update: the start of PrevShift uses the velocities v^k that moved the sites.
     const auto solveStart = std::chrono::steady_clock::now();
+    // With _fallback (GMa only), a failed G_alpha solve falls back to the diagram of F at q^k, and the step
+    // is a step of GM (gain 1): the potential of that step is the one of GM, not of GMa.
+    bool fellBack = false;
+    std::string failed;
     if (not _Solve(cur, shifts, weights, dt, res)) {
-        return res;
+        if (not (_options._fallback and _options._gaDiagram)) {
+            return res;
+        }
+        failed = res._status;
+        const int iterations = res._iterations;
+        if (not _Solve(cur, shifts, weights, dt, res, true)) {
+            return res;
+        }
+        res._iterations += iterations;
+        res._fallback = 1;
+        fellBack = true;
     }
     res._diagramSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - solveStart).count();
     _ApplyGravity(cur._velocities, dt);
@@ -161,7 +182,7 @@ GMIntegrator::Step(ParticleState& state, double dt) const
     _CentroidResidual(diagram, q, residual, gap, meanGap);
     const size_t m = q.size();
     // The negated gradient of the potential: kappa (Q + R) for GM, kappa (Q + (1 + alpha) R) for GMa.
-    const double gain = _options._gaDiagram ? 1.0 + _options._alpha : 1.0;
+    const double gain = _options._gaDiagram and not fellBack ? 1.0 + _options._alpha : 1.0;
     const double force = _options._stiffness * gain * dt;
     ParticleState next;
     next._positions.resize(m);
@@ -186,6 +207,9 @@ GMIntegrator::Step(ParticleState& state, double dt) const
     _Finish(diagram, next, res);
     _SetCentroidResidual(residual, gap, meanGap, res);
     res._converged = true;
+    if (fellBack) {
+        res._status = failed + "; F used";
+    }
     state = std::move(next);
     return res;
 }

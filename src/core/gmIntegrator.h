@@ -56,8 +56,9 @@ private:
     // The volume solve (or the G_alpha solve with _gaDiagram) at the positions of cur, warm-started
     // from its diagram: shifts and weights on return, the diagram in res._solve.
     // dt > 0: the step from the previous state (for IntegratorOptions::_gaStart); 0: no previous step.
+    // forceF: the volume solve (the diagram of F) even with _gaDiagram, for IntegratorOptions::_fallback.
     bool _Solve(const ParticleState& cur, std::vector<double>& shifts, std::vector<double>& weights, double dt,
-                Result& res) const;
+                Result& res, bool forceF = false) const;
 
 public:
     // GMa: the steps whose start from the previous step (IntegratorOptions::_gaStart) failed, and
