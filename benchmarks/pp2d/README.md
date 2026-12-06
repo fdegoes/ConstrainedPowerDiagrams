@@ -6,7 +6,9 @@ Runs the 2D examples of the original Power Particles code
 the softened and GM schemes.
 
 The fluid either fills the domain or has a free surface (`--free-surface`, the
-cells clipped by balls); no solids and no viscosity.
+cells clipped by balls); no solids. The `viscosity` of param.txt is applied as
+in the 2015 code (an implicit diffusion of the velocities on the cells,
+`Integrator::ApplyViscosity()`), unless `--no-viscosity` is given.
 
 ## Files
 

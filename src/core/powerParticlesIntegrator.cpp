@@ -3,7 +3,6 @@
 #include "core/powerCells.h"
 #include "core/shiftedDiagram.h"
 #include "core/softenedIntegrator.h"
-#include "core/sparseCholesky.h"
 #include "core/spdSolver.h"
 
 #include <Eigen/Dense>
@@ -47,34 +46,19 @@ _BallRadius(double V, int dim)
     return dim == 2 ? std::sqrt(V / M_PI) : std::cbrt(3.0 * V / (4.0 * M_PI));
 }
 
-// Solves the SPD system A x = b (lower triangle read) with sparse Cholesky, or
-// with conjugate gradients to the relative residual 1e-10 (kind Pcg; Cholesky
-// if they do not get there); false if A is not positive definite.
+// Solves the SPD system A x = b (lower triangle read): SolveSpd() with one column.
 bool
 _SolveSPD(int n, const Triplets& entries, const Eigen::VectorXd& b, Eigen::VectorXd& x,
           SpdSolver::Kind kind = SpdSolver::Kind::Cholesky)
 {
     Eigen::SparseMatrix<double> A(n, n);
     A.setFromTriplets(entries.begin(), entries.end());
-    if (kind == SpdSolver::Kind::Pcg) {
-        SpdSolver pcg;
-        pcg.SetKind(SpdSolver::Kind::Pcg, 1e-10, 10000);
-        pcg.compute(A);
-        if (pcg.info() == Eigen::Success) {
-            x = pcg.solve(b);
-            const double r = (A.selfadjointView<Eigen::Lower>() * x - b).norm();
-            if (pcg.info() == Eigen::Success and x.allFinite() and r <= 1e-10 * b.norm()) {
-                return true;
-            }
-        }
-    }
-    SparseCholesky llt;
-    llt.compute(A);
-    if (llt.info() != Eigen::Success) {
+    Eigen::MatrixXd X;
+    if (not SolveSpd(A, b, X, kind)) {
         return false;
     }
-    x = llt.solve(b);
-    return x.allFinite();
+    x = X.col(0);
+    return true;
 }
 
 } // namespace
@@ -597,7 +581,7 @@ PowerParticlesIntegrator::Step(ParticleState& state, double dt) const
     double residual = 0.0, gap = 0.0, meanGap = 0.0;
     _CentroidResidual(diagram, next._positions, residual, gap, meanGap);
     _ApplyGravity(next._velocities, dt);
-    if (not _ApplyPressure(diagram, next, dt, res)) {
+    if (not _ApplyPressure(diagram, next, dt, res) or not ApplyViscosity(diagram, next._velocities, dt, res._error)) {
         return res;
     }
     _Advect(diagram, next, dt, res);

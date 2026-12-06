@@ -151,6 +151,10 @@ public:
         // {0, -9.8} in 2D; empty: none), applied as a velocity kick
         // v += dt g at the start of each step, before the solve.
         std::vector<double>    _gravity;
+        // Viscosity nu (0: none): after the pressure (or the force of the
+        // potential), the implicit diffusion of the 2015 Power Particles code
+        // (Sim::apply_viscosisty), ApplyViscosity().
+        double                 _viscosity = 0.0;
         // Initialize(): convergence of the Lloyd iterations of the
         // centroidal diagrams (CentroidalDiagram::Parameters).
         double _lloydTolerance = 1e-9;
@@ -244,6 +248,16 @@ public:
     // at its positions for the softened and GM integrators (one dual solve),
     // as at the start of their steps.
     virtual bool Measure(const ParticleState& state, FlowMeasures& measures, std::string& err) const;
+
+    // With Parameters::_viscosity nu > 0, the viscosity step of the 2015 Power
+    // Particles code on the cells of diagram, per velocity component:
+    //   (V_i + dt nu sum_j s_ij) v_i - dt nu sum_j s_ij v_j = V_i v_i^old,
+    // s_ij = A_ij / l_ij over the interior facets (l_ij the distance of the
+    // generators), V_i the cell volumes; none on the walls and the free surface
+    // (zero normal derivative). It conserves sum_i V_i v_i. False (and err) if
+    // the system cannot be solved; nothing done if nu = 0.
+    bool ApplyViscosity(const ShiftedDiagram& diagram, std::vector<double>& velocities, double dt,
+                        std::string& err) const;
 
 protected:
     int _GetDimension() const;

@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace
@@ -445,6 +446,89 @@ _TestPowerParticlesOperators(const Domain& D, const std::string& name)
           name + " PP: the domain boundary level set (" + std::to_string(B.GetNumFaces()) + " faces)");
 }
 
+// Viscosity (Integrator::ApplyViscosity()): a uniform velocity is unchanged,
+// the momentum sum_i V_i v_i (cell volumes) is conserved, the kinetic energy
+// decreases, and nu = 0 leaves the velocities as they are; a step of each
+// integrator with nu > 0 leaves less kinetic energy than without.
+void
+_TestViscosity(const Domain& D, const std::string& name)
+{
+    const int dim = D.GetDimension();
+    std::vector<double> volumes;
+    ParticleState state;
+    if (not _MakeCentroidalState(D, name, 30, volumes, state)) {
+        return;
+    }
+    _SetRandomVelocities(state, volumes, dim, 0.05);
+    const PP::ShiftedDiagram d = _BuildStateDiagram(D, state);
+    Integrator::Parameters params;
+    params._viscosity = 0.01;
+    const double dt = 0.05;
+    const PP::PowerParticlesIntegrator pp(D, volumes, params, PP::IntegratorOptions());
+    std::string err;
+
+    std::vector<double> uniform(state._positions.size());
+    for (size_t k = 0; k < uniform.size(); ++k) {
+        uniform[k] = 0.3 + 0.1 * double(k % size_t(dim));
+    }
+    std::vector<double> v = uniform;
+    bool ok = pp.ApplyViscosity(d, v, dt, err);
+    double uniformErr = 0.0;
+    for (size_t k = 0; k < v.size(); ++k) {
+        uniformErr = std::max(uniformErr, std::fabs(v[k] - uniform[k]));
+    }
+    Check(ok and uniformErr < 1e-12, name + " viscosity: a uniform velocity is unchanged (" +
+                                         FormatValue(uniformErr) + ")");
+
+    v = state._velocities;
+    ok = pp.ApplyViscosity(d, v, dt, err);
+    double momentumErr = 0.0, before = 0.0, after = 0.0;
+    for (int c = 0; c < dim; ++c) {
+        double m0 = 0.0, m1 = 0.0;
+        for (size_t i = 0; i < volumes.size(); ++i) {
+            m0 += d.GetVolume(int(i)) * state._velocities[dim * i + c];
+            m1 += d.GetVolume(int(i)) * v[dim * i + c];
+        }
+        momentumErr = std::max(momentumErr, std::fabs(m1 - m0));
+    }
+    for (size_t i = 0; i < volumes.size(); ++i) {
+        for (int c = 0; c < dim; ++c) {
+            before += d.GetVolume(int(i)) * state._velocities[dim * i + c] * state._velocities[dim * i + c];
+            after += d.GetVolume(int(i)) * v[dim * i + c] * v[dim * i + c];
+        }
+    }
+    Check(ok and momentumErr < 1e-14, name + " viscosity: the momentum is conserved (" + FormatValue(momentumErr) +
+                                          ")");
+    Check(ok and after < before, name + " viscosity: the kinetic energy decreases (" + FormatValue(before) + " -> " +
+                                     FormatValue(after) + ")");
+
+    const PP::PowerParticlesIntegrator inviscid(D, volumes, Integrator::Parameters(), PP::IntegratorOptions());
+    v = state._velocities;
+    Check(inviscid.ApplyViscosity(d, v, dt, err) and v == state._velocities,
+          name + " viscosity: nu = 0 leaves the velocities unchanged");
+
+    PP::IntegratorOptions softened;
+    softened._alpha = 0.01;
+    for (const auto& [kind, options, label] :
+         {std::tuple<IntegratorKind, PP::IntegratorOptions, std::string>{IntegratorKind::PowerParticles, {}, "PP"},
+          {IntegratorKind::GM, {}, "GM"},
+          {IntegratorKind::Softened, softened, "softened"}}) {
+        double ke[2] = {0.0, 0.0};
+        bool converged = true;
+        for (int viscous = 0; viscous < 2; ++viscous) {
+            const auto integrator =
+                PP::MakeIntegrator(kind, D, volumes, viscous ? params : Integrator::Parameters(), options);
+            ParticleState s = state;
+            converged = integrator->Step(s, dt).HasConverged() and converged;
+            for (size_t k = 0; k < s._velocities.size(); ++k) {
+                ke[viscous] += volumes[k / size_t(dim)] * s._velocities[k] * s._velocities[k];
+            }
+        }
+        Check(converged and ke[1] < ke[0], name + " " + label + ": a step with viscosity leaves less kinetic energy (" +
+                                               FormatValue(ke[0]) + " -> " + FormatValue(ke[1]) + ")");
+    }
+}
+
 } // namespace
 
 int
@@ -475,6 +559,7 @@ main()
         _TestMeasures(*D, name, IntegratorKind::GM, gm, 0.01, 50, 0.05);
         _TestGMLimit(*D, name);
         _TestPowerParticlesOperators(*D, name);
+        _TestViscosity(*D, name);
     }
     return PPTest::Report();
 }

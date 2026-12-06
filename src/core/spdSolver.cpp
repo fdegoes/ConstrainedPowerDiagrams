@@ -79,4 +79,35 @@ SpdSolver::solve(const Vector& b) const
     return x;
 }
 
+bool
+SolveSpd(const Eigen::SparseMatrix<double>& A, const Eigen::MatrixXd& B, Eigen::MatrixXd& X, SpdSolver::Kind kind)
+{
+    X.resize(B.rows(), B.cols());
+    if (kind == SpdSolver::Kind::Pcg) {
+        SpdSolver pcg;
+        pcg.SetKind(SpdSolver::Kind::Pcg, 1e-10, 10000);
+        pcg.compute(A);
+        bool ok = pcg.info() == Eigen::Success;
+        for (Eigen::Index c = 0; ok and c < B.cols(); ++c) {
+            const SpdSolver::Vector b = B.col(c);
+            const SpdSolver::Vector x = pcg.solve(b);
+            const double r = (A.selfadjointView<Eigen::Lower>() * x - b).norm();
+            ok = pcg.info() == Eigen::Success and x.allFinite() and r <= 1e-10 * b.norm();
+            X.col(c) = x;
+        }
+        if (ok) {
+            return true;
+        }
+    }
+    SparseCholesky llt;
+    llt.compute(A);
+    if (llt.info() != Eigen::Success) {
+        return false;
+    }
+    for (Eigen::Index c = 0; c < B.cols(); ++c) {
+        X.col(c) = llt.solve(B.col(c));
+    }
+    return X.allFinite();
+}
+
 } // namespace PP

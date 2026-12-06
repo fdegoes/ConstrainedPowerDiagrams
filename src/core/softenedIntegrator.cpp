@@ -182,11 +182,16 @@ SoftenedIntegrator::Step(ParticleState& state, double dt) const
         for (int c = 0; c < dim; ++c) {
             const size_t k = size_t(dim) * i + size_t(c);
             next._velocities[k] = cur._velocities[k] - force * shifts[k];
-            next._positions[k] = q[k] + dt * next._velocities[k];
             generators[k] = q[k] + shifts[k];
             l += shifts[k] * shifts[k];
         }
         lambda[i] = l;
+    }
+    if (not ApplyViscosity(res._solve._diagram, next._velocities, dt, res._error)) {
+        return res;
+    }
+    for (size_t k = 0; k < m; ++k) {
+        next._positions[k] = q[k] + dt * next._velocities[k];
     }
     // The centroid residual of the diagram solved at the sites q^k, before the motion.
     double residual = 0.0, gap = 0.0, meanGap = 0.0;

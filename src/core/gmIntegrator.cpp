@@ -169,6 +169,11 @@ GMIntegrator::Step(ParticleState& state, double dt) const
     next._pressures = cur._pressures;
     for (size_t k = 0; k < m; ++k) {
         next._velocities[k] = cur._velocities[k] + force * (c[k] - q[k]);
+    }
+    if (not ApplyViscosity(diagram, next._velocities, dt, res._error)) {
+        return res;
+    }
+    for (size_t k = 0; k < m; ++k) {
         next._positions[k] = q[k] + dt * next._velocities[k];
     }
     if (_options._reflectWalls) {

@@ -31,8 +31,8 @@ Each scene has two runs:
 - **PP0:** Power Particles with the diagram of F solved at the sites (`--run pp`).
 - **PP8:** PPa, the diagram of G_alpha at alpha = 8 (`--run ppa8`).
 
-Settings: solve tolerance 1e-4, at most 20 Newton iterations per solve, no viscosity (the corridor's
-2015 viscosity is ignored with a warning, which is expected). The linear solver (PCG or the direct
+Settings: solve tolerance 1e-4, at most 20 Newton iterations per solve, no viscosity (`run_pp3d.py`
+passes `--no-viscosity` unless `--viscous` is given, so the corridor's 2015 viscosity is not applied). The linear solver (PCG or the direct
 CHOLMOD) is chosen in task 4. A step whose diagram solve fails does not stop the run (`--fallback`):
 a failed G_alpha solve falls back to the diagram of F for that step, and a failed F solve to the reset
 diagram (shifts 0, the default weights, no solve). The `fallback` column of energy.csv records it per

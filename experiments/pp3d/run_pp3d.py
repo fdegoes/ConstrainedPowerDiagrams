@@ -8,7 +8,8 @@ Scenes (experiments/pp3d/<scene>/: box.vol, param.txt, the particles):
            8619 particles; its air particles are dropped)
   corridor the 3D corridor of Power Particles (de Goes et al. 2015, data/3D/corridor: initial64k.pp,
            64000 particles, a cube collapsing along a U-shaped corridor; its air particles are dropped)
-dt and gravity are those of the scene's param.txt; the CFL factor of the substeps is --cfl (default 0.5,
+dt and gravity are those of the scene's param.txt, and its viscosity with --viscous (off by default:
+runPP3D --no-viscosity, as the runs reported before it was supported); the CFL factor of the substeps is --cfl (default 0.5,
 as for the 2D PPa splash), written with param.txt to <out>/param.txt. Runs:
   pp                Power Particles, sigma = 1, the diagram of F solved at the sites of each step (--fdiagram)
   ppa1 ... ppa8     PPa: sigma = 1, the diagram of G_alpha with alpha = 1, 2, 4, 8 (--fdiagram --gadiagram)
@@ -18,7 +19,7 @@ Each run writes <out>/<run>/ and <out>/<run>.log; complete runs are skipped.
 Usage:
   python3 experiments/pp3d/run_pp3d.py --scene drop|splash|corridor [--out DIR] [--frames N] [--input FILE]
       [--cfl C] [--volumetol T] [--linear-solver cholesky|pcg] [--pcgtol T] [--jobs J] [--threads T] [--run NAME ...] [--keep-frames] [--csv-every K]
-      [--maxiter N] [--fallback] [--points-every K]
+      [--maxiter N] [--fallback] [--points-every K] [--viscous]
 The binary is $BUILD_DIR/runPP3D (default build/).
 """
 import argparse
@@ -85,6 +86,8 @@ def main():
     ap.add_argument("--maxiter", type=int, help="Newton iterations per solve (default: runPP3D's, 100)")
     ap.add_argument("--points-every", type=int,
                     help="write the render points frame_NNNN.f32 (cell centroid and |v|, float32) every n-th frame")
+    ap.add_argument("--viscous", action="store_true",
+                    help="apply the viscosity of param.txt (Integrator::ApplyViscosity(); off: --no-viscosity)")
     a = ap.parse_args()
     if not os.path.exists(BIN):
         sys.exit("missing %s" % BIN)
@@ -99,7 +102,8 @@ def main():
     particles = a.input or SCENES[a.scene]
     solver = ["--linear-solver", a.linear_solver] + (["--pcgtol", a.pcgtol] if a.pcgtol else [])
     solver += (["--fallback"] if a.fallback else []) + (["--maxiter", str(a.maxiter)] if a.maxiter else []) + \
-              (["--points-every", str(a.points_every)] if a.points_every else [])
+              (["--points-every", str(a.points_every)] if a.points_every else []) + \
+              ([] if a.viscous else ["--no-viscosity"])
     jobs = [(r, inputs, out, a.frames, particles, a.threads, a.keep_frames, param, a.csv_every, a.volumetol, solver)
             for r in a.run]
     with ThreadPoolExecutor(a.jobs) as pool:

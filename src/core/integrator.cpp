@@ -5,6 +5,9 @@
 #include "core/powerParticlesIntegrator.h"
 #include "core/gmIntegrator.h"
 #include "core/softenedIntegrator.h"
+#include "core/spdSolver.h"
+
+#include <Eigen/SparseCore>
 
 #include <algorithm>
 #include <cmath>
@@ -69,6 +72,54 @@ Integrator::_ApplyGravity(std::vector<double>& velocities, double dt) const
     for (size_t k = 0; k < velocities.size(); ++k) {
         velocities[k] += dt * g[k % size_t(dim)];
     }
+}
+
+bool
+Integrator::ApplyViscosity(const ShiftedDiagram& diagram, std::vector<double>& velocities, double dt,
+                           std::string& err) const
+{
+    const double nu = _params._viscosity;
+    if (nu == 0.0 or dt == 0.0) {
+        return true;
+    }
+    const int dim = _GetDimension();
+    const int n = int(_volumes.size());
+    std::vector<double> diag(static_cast<size_t>(n));
+    for (int i = 0; i < n; ++i) {
+        diag[i] = diagram.GetVolume(i);
+    }
+    std::vector<Eigen::Triplet<double>> entries;
+    for (size_t f = 0; f < diagram.GetNumFacets(); ++f) {
+        const PowerCells::Facet& F = diagram.GetFacet(f);
+        const double l = diagram.GetGeneratorDistance(f);
+        if (not (F._area > 0.0 and l > 0.0)) {
+            continue;
+        }
+        const double val = dt * nu * F._area / l;
+        diag[F._i] += val;
+        diag[F._j] += val;
+        entries.emplace_back(std::max(F._i, F._j), std::min(F._i, F._j), -val);
+    }
+    Eigen::MatrixXd B(n, dim);
+    for (int i = 0; i < n; ++i) {
+        entries.emplace_back(i, i, diag[i]);
+        for (int c = 0; c < dim; ++c) {
+            B(i, c) = diagram.GetVolume(i) * velocities[size_t(dim) * i + c];
+        }
+    }
+    Eigen::SparseMatrix<double> A(n, n);
+    A.setFromTriplets(entries.begin(), entries.end());
+    Eigen::MatrixXd X;
+    if (not SolveSpd(A, B, X, _params._solver._linearSolver)) {
+        err = "The viscosity system is not positive definite.";
+        return false;
+    }
+    for (int i = 0; i < n; ++i) {
+        for (int c = 0; c < dim; ++c) {
+            velocities[size_t(dim) * i + c] = X(i, c);
+        }
+    }
+    return true;
 }
 
 void

@@ -80,6 +80,13 @@ private:
     mutable int                    _iterations = 0;
 };
 
+// Solves A X = B column by column (lower triangle of A read) with sparse
+// Cholesky, or with conjugate gradients to the relative residual 1e-10 (kind
+// Pcg; Cholesky for all the columns if one does not get there); false if A is
+// not positive definite.
+bool SolveSpd(const Eigen::SparseMatrix<double>& A, const Eigen::MatrixXd& B, Eigen::MatrixXd& X,
+              SpdSolver::Kind kind = SpdSolver::Kind::Cholesky);
+
 } // namespace PP
 
 #endif // PP_CORE_SPDSOLVER_H

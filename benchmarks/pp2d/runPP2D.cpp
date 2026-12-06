@@ -31,9 +31,9 @@
 //   .dat    2D only: a header value, then "x y vx vy w p density" per particle;
 //           the target volumes are the cell volumes of the loaded weights
 //   param   "key: value" lines; used: dt, cfl, gravity (pointing down -y),
-//           cap_tol, cap_max_iters. viscosity,
-//           buoyancy, stiffness, reseed and solids are not supported
-//           (warning if nonzero).
+//           viscosity (Integrator::ApplyViscosity(); 0 with --no-viscosity),
+//           cap_tol, cap_max_iters. buoyancy, stiffness, reseed and solids
+//           are not supported (warning if nonzero).
 //
 // The frames follow the 2015 code's Sim::run: frame f is the state after f
 // advances of dt, each split into CFL substeps (cfl * r_min / max |v_k|,
@@ -92,6 +92,7 @@ struct Params
     double _dt = 0.01;
     double _cfl = 1.0;
     double _gravity = 0.0;
+    double _viscosity = 0.0;
     double _capTolerance = 0.0;
     int    _capIterations = 2;
     std::map<std::string, std::string> _ignored;  // unsupported keys with nonzero values
@@ -469,6 +470,8 @@ _ReadParams(const std::string& path, Params& p, std::string& err)
             p._cfl = x;
         } else if (key == "gravity:") {
             p._gravity = x;
+        } else if (key == "viscosity:") {
+            p._viscosity = x;
         } else if (key == "cap_tol:") {
             p._capTolerance = x;
         } else if (key == "cap_max_iters:") {
@@ -560,7 +563,7 @@ _Usage()
     std::cerr << "usage: runPP2D|runPP3D <domain.line|.vol> <particles.pp|.dat> <param.txt> <out_dir>\n"
                  "  measure:    [--f-residual]  (F-diagram centroid residual of the frames in out_dir, no run)\n"
                  "  run:        [--frames N] [--every K] [--csv-every K] [--points-every K] [--threads N] [--reproducible] [--retry N] [--no-csv] [--no-energy] [--log]\n"
-                 "              [--free-surface] [--reverse-at N]\n"
+                 "              [--free-surface] [--no-viscosity] [--reverse-at N]\n"
                  "  integrator: [--integrator powerparticles|softened|gm]\n"
                  "              [--epsdt C | --stiffness k] [--alpha A] [--sigma S] [--remap] [--gadiagram] [--fdiagram] [--accept-capped] [--fallback] [--reflect-walls]\n"
                  "  solver:     [--linear-solver cholesky|pcg] [--pcgtol T] [--pcgmaxiter N]\n"
@@ -594,6 +597,7 @@ _Main(int argc, char** argv)
     double alphaMultiple = 0.0;  // alpha = alphaMultiple times the practical estimate at frame 0 (0: --alpha)
     bool hasEpsdt = false, hasStiffness = false;
     bool freeSurface = false;
+    bool noViscosity = false;  // --no-viscosity: viscosity 0, whatever param says
     bool writeFrames = true, writeEnergy = true;
     bool fResidual = false;
     std::string checkFrame;  // --check-derivatives FRAME: diagnosis of the G_alpha problem of that frame
@@ -612,6 +616,10 @@ _Main(int argc, char** argv)
         }
         if (a == "--no-energy") {
             writeEnergy = false;
+            continue;
+        }
+        if (a == "--no-viscosity") {
+            noViscosity = true;
             continue;
         }
         if (a == "--free-surface") {
@@ -1205,6 +1213,7 @@ _Main(int argc, char** argv)
         return 0;
     }
     params._gravity = dim == 2 ? std::vector<double>{0.0, -pp._gravity} : std::vector<double>{0.0, -pp._gravity, 0.0};
+    params._viscosity = noViscosity ? 0.0 : pp._viscosity;
     options._weightIterations = pp._capIterations;
     // The practical stiffness of eq:regularized-practical at frame 0 (the loaded positions, with the sites
     // as the targets), times --alphamult.
@@ -1229,7 +1238,7 @@ _Main(int argc, char** argv)
         std::ofstream run(out + "/run.txt");
         run << "domain " << linePath << "\nparticles " << particlesPath << "\nparams " << paramPath
             << "\nintegrator " << integrator->GetName() << "\nparticles_count " << volumes.size() << "\ndt " << pp._dt
-            << "\ncfl " << pp._cfl << "\ngravity " << pp._gravity << "\ncap_tol " << pp._capTolerance
+            << "\ncfl " << pp._cfl << "\ngravity " << pp._gravity << "\nviscosity " << params._viscosity << "\ncap_tol " << pp._capTolerance
             << "\ncap_max_iters " << pp._capIterations << "\nalpha " << options._alpha << "\npractical_alpha " << practicalAlpha << "\nalpha_multiple "
             << alphaMultiple << "\nstiffness "
             << options._stiffness << "\neps " << (options._stiffness > 0.0 ? 1.0 / std::sqrt(options._stiffness) : 0.0)

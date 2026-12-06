@@ -13,8 +13,9 @@ namespace PP
 // the prescribed volumes and no shifts.
 //   1. v += dt g
 //   2. pressure: L p = -div(v), then v -= dt grad(p) / Vbar
-//   3. advection: q += beta (c - q) + dt v, pushed back into the domain
-//   4. weights: w = 0 (with a free surface, the weights of the step, or the
+//   3. viscosity (Parameters::_viscosity > 0): Integrator::ApplyViscosity()
+//   4. advection: q += beta (c - q) + dt v, pushed back into the domain
+//   5. weights: w = 0 (with a free surface, the weights of the step, or the
 //      isolated balls if they leave a cell empty), then
 //      IntegratorOptions::_weightIterations Newton steps
 //      of the volumes (stopping early once sum (Vbar - V)^2 < tol), halving
@@ -34,7 +35,7 @@ namespace PP
 // stays at q + beta (c - q) if that is still outside.
 //
 // Differences with the 2015 code: no air particles (a free surface is the
-// boundary of the balls of Domain::SetFreeSurface() instead), and no solids, viscosity, temperature or
+// boundary of the balls of Domain::SetFreeSurface() instead), and no solids, temperature or
 // compressible state equation; sparse Cholesky instead of its PCG for the
 // pressures and Newton steps (same systems); the pressures are kept in
 // ParticleState::_pressures; the caller chooses dt (ComputeCFLStep gives the
@@ -82,11 +83,11 @@ private:
     bool _ResetDiagram(ParticleState& state, ShiftedDiagram& diagram, Result& res) const;
     // Pressure solve and velocity update (step 2).
     bool _ApplyPressure(const ShiftedDiagram& diagram, ParticleState& state, double dt, Result& res) const;
-    // Advection (step 3).
+    // Advection (step 4).
     // IntegratorOptions::_remapVelocities: v_i += J_i sigma (c_i - q_i) on the diagram of the step.
     void _RemapVelocities(const ShiftedDiagram& diagram, ParticleState& state, double beta) const;
     void _Advect(const ShiftedDiagram& diagram, ParticleState& state, double dt, Result& res) const;
-    // Weights for the volumes (step 4); diagram is the final one.
+    // Weights for the volumes (step 5); diagram is the final one.
     bool _SolveWeights(ParticleState& state, ShiftedDiagram& diagram, Result& res) const;
 
     DomainBoundary _boundary;

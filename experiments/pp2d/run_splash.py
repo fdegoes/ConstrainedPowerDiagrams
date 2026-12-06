@@ -3,7 +3,8 @@
 experiments/pp2d/splash/) with a free surface (Domain::SetFreeSurface(): the cells are clipped by the
 balls of radius sqrt(lambda_i), the air particles of the 2015 input are dropped).
 
-dt = 0.01 and gravity 9.8 from param.txt (the viscosity is ignored); the CFL factor of the substeps is
+dt = 0.01 and gravity 9.8 from param.txt, and its viscosity 0.001 with --viscous (off by default: runPP2D
+--no-viscosity, as the runs reported before it was supported); the CFL factor of the substeps is
 --cfl (default 0.5, written with param.txt to <out>/param.txt): with the 2015 value 1, the G_alpha solves
 of PPa stall (damping failed) at frames 41-164, which no tolerance or --retry avoids.
   pp                Power Particles, sigma = 1, the diagram of F solved at the sites of each step (--fdiagram)
@@ -17,7 +18,7 @@ Each run writes <out>/<run>/ and <out>/<run>.log; complete runs are skipped.
 
 Usage:
   python3 experiments/pp2d/run_splash.py [--out DIR] [--frames N] [--input initial_med.pp] [--cfl C]
-      [--jobs J] [--threads T] [--run NAME ...] [--keep-frames] [--csv-every K]
+      [--jobs J] [--threads T] [--run NAME ...] [--keep-frames] [--csv-every K] [--viscous]
 """
 import argparse
 import os
@@ -47,13 +48,14 @@ RUNS = {
 
 
 def run(job):
-    name, out, frames, particles, threads, keep, param, csv_every = job
+    name, out, frames, particles, threads, keep, param, csv_every, viscous = job
     d = os.path.join(out, name)
     if os.path.exists(os.path.join(d, "wall.txt")):
         return d, "skipped"
     cmd = [BIN, os.path.join(INPUTS, "rect.line"), os.path.join(INPUTS, particles), param,
            d, "--frames", str(frames), "--lloydtol", "1e-6", "--volumetol", "1e-8", "--threads", str(threads),
-           "--free-surface", "--csv-every", str(csv_every)] + ([] if keep else ["--no-csv"]) + RUNS[name]
+           "--free-surface", "--csv-every", str(csv_every)] + ([] if keep else ["--no-csv"]) + RUNS[name] + \
+          ([] if viscous else ["--no-viscosity"])
     os.makedirs(out, exist_ok=True)
     t0 = time.time()
     with open(d + ".log", "w") as log:
@@ -77,6 +79,8 @@ def main():
     ap.add_argument("--run", nargs="+", choices=list(RUNS), default=list(RUNS))
     ap.add_argument("--csv-every", type=int, default=1, help="write every n-th frame CSV (with --keep-frames)")
     ap.add_argument("--keep-frames", action="store_true", help="write the per-frame CSVs (off: energy.csv and logs only)")
+    ap.add_argument("--viscous", action="store_true",
+                    help="apply the viscosity of param.txt (Integrator::ApplyViscosity(); off: --no-viscosity)")
     a = ap.parse_args()
     if not os.path.exists(BIN):
         sys.exit("missing %s" % BIN)
@@ -87,7 +91,8 @@ def main():
         lines = [l for l in f if not l.startswith("cfl:")]
     with open(param, "w") as f:
         f.writelines(lines + ["cfl: %r\n" % a.cfl])
-    jobs = [(r, out, a.frames, a.input, a.threads, a.keep_frames, param, a.csv_every) for r in a.run]
+    jobs = [(r, out, a.frames, a.input, a.threads, a.keep_frames, param, a.csv_every, a.viscous)
+            for r in a.run]
     with ThreadPoolExecutor(a.jobs) as pool:
         for d, status in pool.map(run, jobs):
             print("%-50s %s" % (os.path.basename(d), status), flush=True)
