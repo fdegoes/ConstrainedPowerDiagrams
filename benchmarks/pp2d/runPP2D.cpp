@@ -566,7 +566,7 @@ _Usage()
                  "              [--free-surface] [--no-viscosity] [--reverse-at N]\n"
                  "  integrator: [--integrator powerparticles|softened|gm]\n"
                  "              [--epsdt C | --stiffness k] [--alpha A] [--sigma S] [--remap] [--gadiagram] [--fdiagram] [--accept-capped] [--fallback] [--reflect-walls]\n"
-                 "  solver:     [--linear-solver cholesky|pcg] [--pcgtol T] [--pcgmaxiter N]\n"
+                 "  solver:     [--linear-solver cholesky|pcg|pardiso] [--pcgtol T] [--pcgmaxiter N]\n"
                  "              [--maxiter N] [--volumetol T] [--shifttol T] [--gastart fstart|prevdiagram|prevshift|zeroshift] [--lloydtol T] [--lloyditers N] [--stretchlimit S] [--pairreg R]\n"
                  "  --retry halves a failed step; it only helps Power Particles, since the solves of the softened\n"
                  "  and GM steps are at the positions q^k and do not depend on dt."
@@ -775,8 +775,11 @@ _Main(int argc, char** argv)
             }
         } else if (a == "--linear-solver") {
             // The linear solves of the Newton steps and of the PP pressure (DualSolver::Parameters::_linearSolver).
-            ok = v == "cholesky" or v == "pcg";
-            params._solver._linearSolver = v == "pcg" ? PP::SpdSolver::Kind::Pcg : PP::SpdSolver::Kind::Cholesky;
+            // pardiso needs a build with MKL (SpdSolver::IsAvailable()).
+            ok = v == "cholesky" or v == "pcg" or (v == "pardiso" and PP::SpdSolver::IsAvailable(PP::SpdSolver::Kind::Pardiso));
+            params._solver._linearSolver = v == "pcg"       ? PP::SpdSolver::Kind::Pcg
+                                           : v == "pardiso" ? PP::SpdSolver::Kind::Pardiso
+                                                            : PP::SpdSolver::Kind::Cholesky;
         } else if (a == "--pcgtol") {
             ok = _ParseDouble(v, params._solver._pcgTolerance) and params._solver._pcgTolerance > 0.0;
         } else if (a == "--pcgmaxiter") {
@@ -1245,7 +1248,10 @@ _Main(int argc, char** argv)
             << "\neps_over_dt " << (options._stiffness > 0.0 ? 1.0 / (std::sqrt(options._stiffness) * pp._dt) : 0.0)
             << "\nfree_surface " << (domain.HasFreeSurface() ? "yes" : "no") << "\nsigma " << options._centroidBlend << "\nremap " << (options._remapVelocities ? "yes" : "no")
             << "\ngadiagram " << (options._gaDiagram ? "yes" : "no") << "\nfallback " << (options._fallback ? "yes" : "no")
-            << "\nlinear_solver " << (params._solver._linearSolver == PP::SpdSolver::Kind::Pcg ? "pcg" : "cholesky")
+            << "\nlinear_solver "
+            << (params._solver._linearSolver == PP::SpdSolver::Kind::Pcg       ? "pcg"
+                : params._solver._linearSolver == PP::SpdSolver::Kind::Pardiso ? "pardiso"
+                                                                               : "cholesky")
             << "\npcg_tolerance " << params._solver._pcgTolerance << "\npcg_max_iterations " << params._solver._pcgMaxIterations
             << "\nmax_iterations " << params._solver._maxIterations << "\nvolume_tolerance " << params._solver._volumeTolerance
             << "\nframes " << frames << "\nevery " << every << "\nframe_csv "

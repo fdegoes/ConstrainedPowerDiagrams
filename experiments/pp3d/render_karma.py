@@ -32,13 +32,18 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, Vt
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdRender, UsdShade, Vt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 
-GREEN = (0.72, 0.90, 0.62)
+# Neutral grey floor and backdrop, for contrast with the yellow blocks and the blue-to-white fluid.
+FLOOR = (0.36, 0.36, 0.38)
+BACKDROP = (0.50, 0.50, 0.52)
 YELLOW = (0.98, 0.95, 0.60)
+# Karma: one diffuse bounce, no glossy or refractive ones (every material is diffuse), for speed.
+KARMA_SETTINGS = {"karma:global:diffuselimit": 1, "karma:global:reflectlimit": 0, "karma:global:refractlimit": 0,
+                  "karma:global:volumelimit": 0, "karma:global:ssslimit": 0}
 # Speed ramp (|v| / vmax -> colour), piecewise linear, as the 2015 renders.
 RAMP_T = np.array([0.0, 0.35, 0.65, 1.0])
 RAMP_C = np.array([[0.10, 0.14, 0.80], [0.15, 0.45, 0.95], [0.25, 0.85, 0.80], [1.0, 1.0, 1.0]])
@@ -138,9 +143,10 @@ def write_scene(path, scene, lo, hi, boxes, holdout):
     c.CreateClippingRangeAttr(Gf.Vec2f(0.01 * span, 100 * span))
     view = Gf.Matrix4d().SetLookAt(eye, target, Gf.Vec3d(0, 1, 0))
     c.AddTransformOp().Set(view.GetInverse())
-    floor = material(stage, "/World/mtl/floor", GREEN, roughness=0.9, specular=0.05)
-    block = material(stage, "/World/mtl/block", YELLOW, roughness=0.8, specular=0.1)
-    material(stage, "/World/mtl/fluid", roughness=0.35, specular=0.35, primvar=True)
+    # All diffuse (no specular): matte particles, and less noise per sample.
+    floor = material(stage, "/World/mtl/floor", FLOOR, roughness=1.0, specular=0.0)
+    block = material(stage, "/World/mtl/block", YELLOW, roughness=1.0, specular=0.0)
+    material(stage, "/World/mtl/fluid", roughness=1.0, specular=0.0, primvar=True)
     big = 40 * span
     f = box_mesh(stage, "/World/set/floor", (lo[0] - big, lo[1] - 0.01 * span, lo[2] - big),
                  (hi[0] + big, lo[1], hi[2] + big), floor)
@@ -158,30 +164,56 @@ def write_scene(path, scene, lo, hi, boxes, holdout):
     kp = Gf.Vec3d(lo[0] + 0.9 * size[0], lo[1] + 1.4 * span, lo[2] + 1.3 * size[2])
     key.AddTransformOp().Set(Gf.Matrix4d().SetLookAt(kp, frac((0.5, 0.0, 0.5)), Gf.Vec3d(0, 1, 0)).GetInverse())
     dome = UsdLux.DomeLight.Define(stage, "/World/lights/dome")
-    dome.CreateColorAttr(Gf.Vec3f(*GREEN))
+    dome.CreateColorAttr(Gf.Vec3f(*BACKDROP))
     dome.CreateIntensityAttr(1.0)
     if holdout:
         dome.GetPrim().CreateAttribute("karma:light:renderlightgeo", Sdf.ValueTypeNames.Bool).Set(False)
         dome.GetPrim().CreateAttribute("primvars:karma:light:renderlightgeo", Sdf.ValueTypeNames.Bool).Set(False)
+    settings = UsdRender.Settings.Define(stage, "/Render/settings")
+    settings.CreateCameraRel().SetTargets([c.GetPath()])
+    for k, v in KARMA_SETTINGS.items():
+        settings.GetPrim().CreateAttribute(k, Sdf.ValueTypeNames.Int).Set(v)
     stage.SetDefaultPrim(stage.GetPrimAtPath("/World"))
     stage.GetRootLayer().Save()
 
 
-def write_frame(path, scene_layer, pts, radius, vmax):
+def write_frame(path, scene_layer, pts, radius, vmax, instanced=False):
+    """The particles as points (Karma renders them as spheres) or, with instanced, as a PointInstancer of
+    one sphere (Storm draws points as flat discs)."""
     stage = Usd.Stage.CreateNew(path)
     stage.GetRootLayer().subLayerPaths.append(os.path.relpath(scene_layer, os.path.dirname(path)))
-    p = UsdGeom.Points.Define(stage, "/World/fluid")
-    p.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(pts[:, :3])))
-    p.CreateWidthsAttr(Vt.FloatArray([2.0 * radius]))
-    p.SetWidthsInterpolation(UsdGeom.Tokens.constant)
+    if instanced:
+        p = UsdGeom.PointInstancer.Define(stage, "/World/fluid")
+        ball = UsdGeom.Sphere.Define(stage, "/World/fluid/proto/ball")
+        ball.CreateRadiusAttr(radius)
+        p.CreatePrototypesRel().SetTargets([ball.GetPath()])
+        p.CreatePositionsAttr(Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(pts[:, :3])))
+        p.CreateProtoIndicesAttr(Vt.IntArray(len(pts), 0))
+        bound = ball.GetPrim()
+    else:
+        p = UsdGeom.Points.Define(stage, "/World/fluid")
+        p.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(pts[:, :3])))
+        p.CreateWidthsAttr(Vt.FloatArray([2.0 * radius]))
+        p.SetWidthsInterpolation(UsdGeom.Tokens.constant)
+        bound = p.GetPrim()
     s = np.clip(pts[:, 3] / vmax, 0.0, 1.0)
     col = np.stack([np.interp(s, RAMP_T, RAMP_C[:, k]) for k in range(3)], axis=1).astype(np.float32)
     # The ramp is in sRGB; the renderer works in linear colour.
     col = np.where(col <= 0.04045, col / 12.92, ((col + 0.055) / 1.055) ** 2.4).astype(np.float32)
     pv = UsdGeom.PrimvarsAPI(p).CreatePrimvar("displayColor", Sdf.ValueTypeNames.Color3fArray, UsdGeom.Tokens.vertex)
     pv.Set(Vt.Vec3fArray.FromNumpy(col))
-    UsdShade.MaterialBindingAPI.Apply(p.GetPrim()).Bind(UsdShade.Material.Get(stage, "/World/mtl/fluid"))
+    UsdShade.MaterialBindingAPI.Apply(bound).Bind(UsdShade.Material.Get(stage, "/World/mtl/fluid"))
     stage.GetRootLayer().Save()
+
+
+RMANTREE = "/dist/sw/rman/27.0.148"
+
+
+def usdrecord_bin():
+    for h in (shutil.which("usdrecord"), "/dist/sw/pxr/27.01.005/bin/usdrecord"):
+        if h and os.path.exists(h):
+            return h
+    sys.exit("usdrecord not found: put USD's bin on the PATH")
 
 
 def husk_bin():
@@ -234,6 +266,10 @@ def main():
     ap.add_argument("--threads", type=int, help="threads per husk process (default: the cores / --jobs)")
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--keep-usd", action="store_true")
+    ap.add_argument("--renderer", choices=["karma", "storm", "prman"], default="karma",
+                    help="karma: husk (Houdini license); storm: usdrecord with USD's OpenGL renderer on the GPU "
+                         "(no license; spheres instanced, no shadows); prman: usdrecord with RenderMan (RIS, path "
+                         "traced; $RMANTREE, default %s; --threads per frame)" % RMANTREE)
     a = ap.parse_args()
     if a.from_input:
         a.out = os.path.abspath(a.out or os.path.join("/tmp/render_karma_test", a.from_input))
@@ -274,7 +310,14 @@ def main():
         write_scene(layer, scene, lo, hi, boxes, holdout)
     w, h = a.res.split("x")
     threads = a.threads or max(1, (os.cpu_count() or 1) // max(1, a.jobs))
-    husk = husk_bin()
+    storm, prman = a.renderer == "storm", a.renderer == "prman"
+    if (storm or prman) and a.alpha:
+        sys.exit("--alpha needs --renderer karma")
+    husk = usdrecord_bin() if storm or prman else husk_bin()
+    env = dict(os.environ)
+    if prman:
+        env.setdefault("RMANTREE", RMANTREE)
+        env["HD_PRMAN_NTHREADS"] = str(threads)
     print("scene %s, runs %s, radius %.4g, vmax %.4g, %d husk jobs x %d threads" % (scene, runs, radius, vmax, a.jobs, threads),
           flush=True)
 
@@ -284,12 +327,17 @@ def main():
         if os.path.exists(png):
             return None
         usd = os.path.join(out, r, "%s_%s.usdc" % (os.path.basename(f)[:-4], name))
-        write_frame(usd, layer, np.fromfile(f, np.float32).reshape(-1, 4), radius, vmax)
-        cmd = [husk, "-R", "BRAY_HdKarma", "-c", "/World/cam", "-r", w, h, "-p", str(a.samples), "-j", str(threads),
-               "-o", png + ".tmp.png", usd]
-        p = subprocess.run(cmd, capture_output=True, text=True)
+        write_frame(usd, layer, np.fromfile(f, np.float32).reshape(-1, 4), radius, vmax, instanced=storm)
+        if storm or prman:  # the height follows from the camera aperture (16:9)
+            cmd = [husk, "--camera", "/World/cam", "--renderer", "Storm" if storm else "RenderMan RIS",
+                   "--imageWidth", w, "--disableCameraLight", "--enableDomeLightVisibility", "--complexity", "high",
+                   usd, png + ".tmp.png"]
+        else:
+                cmd = [husk, "-R", "BRAY_HdKarma", "-s", "/Render/settings", "-c", "/World/cam", "-r", w, h, "-p",
+                   str(a.samples), "-j", str(threads), "-o", png + ".tmp.png", usd]
+        p = subprocess.run(cmd, capture_output=True, text=True, env=env)
         if p.returncode != 0 or not os.path.exists(png + ".tmp.png"):
-            return "%s: husk failed (%d): %s" % (usd, p.returncode, (p.stderr or p.stdout)[-2000:])
+            return "%s: %s failed (%d): %s" % (usd, os.path.basename(husk), p.returncode, (p.stderr or p.stdout)[-2000:])
         os.replace(png + ".tmp.png", png)
         if not a.keep_usd:
             os.remove(usd)

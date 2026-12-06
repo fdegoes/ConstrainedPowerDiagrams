@@ -18,7 +18,7 @@ Each run writes <out>/<run>/ and <out>/<run>.log; complete runs are skipped.
 
 Usage:
   python3 experiments/pp3d/run_pp3d.py --scene drop|splash|corridor [--out DIR] [--frames N] [--input FILE]
-      [--cfl C] [--volumetol T] [--linear-solver cholesky|pcg] [--pcgtol T] [--jobs J] [--threads T] [--run NAME ...] [--keep-frames] [--csv-every K]
+      [--cfl C] [--volumetol T] [--linear-solver cholesky|pcg|pardiso] [--pcgtol T] [--jobs J] [--threads T] [--run NAME ...] [--keep-frames] [--csv-every K]
       [--maxiter N] [--fallback] [--points-every K] [--viscous]
 The binary is $BUILD_DIR/runPP3D (default build/).
 """
@@ -73,8 +73,8 @@ def main():
     ap.add_argument("--input", help="particles file in the scene directory (default: %s)" % SCENES)
     ap.add_argument("--cfl", type=float, default=0.5, help="CFL factor of the substeps")
     ap.add_argument("--volumetol", default="1e-8", help="tolerance of the diagram solves (volumes and shifts)")
-    ap.add_argument("--linear-solver", choices=["cholesky", "pcg"], default="cholesky",
-                    help="linear solves of the Newton steps and of the pressure (pcg: incomplete-Cholesky CG)")
+    ap.add_argument("--linear-solver", choices=["cholesky", "pcg", "pardiso"], default="cholesky",
+                    help="linear solves of the Newton steps and of the pressure (pcg: incomplete-Cholesky CG; pardiso: MKL PARDISO)")
     ap.add_argument("--pcgtol", help="relative residual of the CG solves of the Newton steps (default 1e-3)")
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--threads", type=int, default=4)

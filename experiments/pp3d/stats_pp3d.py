@@ -14,9 +14,12 @@ run that stopped early also gets a row over its own span):
              (its components span the whole height), at t = 1, 1.5, 3 and at the end of the span
   cost       Newton iterations, diagram solve (F or G_alpha) and whole step in ms, per substep; wall time
 The gravitational energy of energy.csv is calibrated against g sum Vbar_i y_i of the input (unit density).
+--start K starts the spans at frame K instead of 1, with the energy kept relative to frame K,
+(E - E_rest) / (E_K - E_rest), e.g. to leave out a start-up transient of the input; the "max" gap is then
+over t >= max(0.1, t_K).
 
-  python3 experiments/pp3d/stats_pp3d.py experiments/pp3d/runs/corridor-cfl0.25 [--runs pp ppa8]
-writes <dir>/stats.md and prints it.
+  python3 experiments/pp3d/stats_pp3d.py experiments/pp3d/runs/corridor-cfl0.25 [--runs pp ppa8] [--start K]
+writes <dir>/stats.md (with --start K > 1: <dir>/stats-startK.md) and prints it.
 """
 import argparse
 import csv
@@ -75,7 +78,7 @@ def status(d):
     return "done" if re.match(r"frame (\d+)/\1 ", last) else last.strip()
 
 
-def stats(d, t_span, scene):
+def stats(d, t_span, scene, start=1):
     rows = list(csv.DictReader(open(os.path.join(d, "energy.csv"))))
     col = lambda k: [float(r[k]) for r in rows]
     t, K, G = col("t"), col("kinetic"), col("gravity")
@@ -83,11 +86,12 @@ def stats(d, t_span, scene):
     gmean = col("meanCentroidGap") if "meanCentroidGap" in rows[0] else None
     fb = col("fallback") if "fallback" in rows[0] else [0.0] * len(rows)
     V, h, E_rest = scene["sumV"], scene["h"], scene["E_rest"]
-    ks = [k for k in range(1, len(rows)) if t[k] <= t_span + 1e-9]
+    ks = [k for k in range(start, len(rows)) if t[k] <= t_span + 1e-9]
     if not ks:
         return None
     E = [K[k] + G[k] for k in range(len(rows))]
-    kept = lambda k: (E[k] - E_rest) / (E[0] - E_rest)
+    k0 = start if start > 1 else 0  # the reference frame of the energy kept
+    kept = lambda k: (E[k] - E_rest) / (E[k0] - E_rest)
     at = {}
     for T in TIMES + (t[ks[-1]],):
         k = min(range(len(rows)), key=lambda j: abs(t[j] - T))
@@ -101,7 +105,7 @@ def stats(d, t_span, scene):
     nsub = sum(sub[k] for k in ks)
     step_s = sum(timing[f][0] for f in frames if f in timing)
     diag_s = sum(timing[f][1] for f in frames if f in timing)
-    late = [k for k in ks if t[k] >= 0.1 - 1e-9]
+    late = [k for k in ks if t[k] >= max(0.1, t[ks[0]]) - 1e-9]
     wall = os.path.join(d, "wall.txt")
     return dict(
         t_end=t[ks[-1]], steps=int(nsub),
@@ -132,6 +136,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dir", help="output directory of run_pp3d.py (one subdirectory per run)")
     ap.add_argument("--runs", nargs="+", default=["pp", "ppa8"])
+    ap.add_argument("--start", type=int, default=1, help="first frame of the spans (energy kept relative to it)")
     a = ap.parse_args()
     runs = [r for r in a.runs if os.path.exists(os.path.join(a.dir, r, "energy.csv"))]
     if not runs:
@@ -140,7 +145,7 @@ def main():
     scene = scene_of(dirs[runs[0]])
     ends = {r: float(list(csv.DictReader(open(os.path.join(dirs[r], "energy.csv"))))[-1]["t"]) for r in runs}
     common = min(ends.values())
-    out = ["# %s" % os.path.abspath(a.dir), "",
+    out = ["# %s" % os.path.abspath(a.dir) + (" (from frame %d)" % a.start if a.start > 1 else ""), "",
            "n = %d, sum Vbar = %.6g, h = %.4g, rest depth %.4g, energy scale %.4g (E_rest = %.6g)" % (
                scene["n"], scene["sumV"], scene["h"], scene["depth"], scene["scale"], scene["E_rest"]), "",
            "| run | span | status | steps | mean gap | rms gap | largest gap | max (t >= 0.1) | kept t=1 | t=1.5 | t=3 "
@@ -149,7 +154,7 @@ def main():
     for r in runs:
         spans = [("common", common)] + ([("own", ends[r])] if ends[r] > common + 1e-9 else [])
         for name, span in spans:
-            s = stats(dirs[r], span, scene)
+            s = stats(dirs[r], span, scene, a.start)
             if s is None:
                 continue
             k = s["kept"]
@@ -157,11 +162,12 @@ def main():
             out.append("| %s | %s t <= %.2f | %s | %d | %.4f | %.4f | %.3f | %.3f | %.3f | %.3f | %.3f | %.3f | %.2f | %.0f | %.0f | %.0f | %d / %d |" % (
                 r, name, s["t_end"], st, s["steps"], s["mean"], s["rms"], s["largest"], s["largest_max"],
                 k[1.0], k[1.5], k[3.0], k[s["t_end"]], s["iters"], s["diag_ms"], s["step_ms"], s["wall"], s["fb1"], s["fb2"]))
-    out += ["", "Gaps in h, averaged over the frames of the span; energy kept: (E - E_rest) / (E_0 - E_rest); "
+    out += ["", "Gaps in h, averaged over the frames of the span; energy kept: (E - E_rest) / (E_0 - E_rest)"
+            + (" with E_0 the energy of frame %d" % a.start if a.start > 1 else "") + "; "
             "Newton iterations and times per substep; wall: the whole run (wall.txt); frames F / reset: frames with "
             "a substep on the F diagram instead of G_alpha / on the reset diagram (--fallback)."]
     text = "\n".join(out) + "\n"
-    open(os.path.join(a.dir, "stats.md"), "w").write(text)
+    open(os.path.join(a.dir, "stats.md" if a.start <= 1 else "stats-start%d.md" % a.start), "w").write(text)
     print(text)
 
 

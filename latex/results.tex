@@ -231,6 +231,8 @@ Its solves take $6.0$ Newton iterations and $122$\,ms per step, against $3.4$ an
 
 \paragraph{Three dimensions}
 We run a drop of water, a ball falling into a pool in the unit cube with $104241$ particles in total, and the corridor of \citet{deGoes2015PowerParticles}, a block of $64000$ particles collapsing along a U-shaped corridor, both with the CFL factor $0.25$ and with PP$_0$ and PP$_8$ (Fig.~\tbd).
-PP$_8$ reduces the root-mean-square gap from $\tbd h$ to $\tbd h$ on the drop and from $\tbd h$ to $\tbd h$ on the corridor, keeps $\tbd$ and $\tbd$ of the energy that the fluid can lose at $t \!=\! \tbd$, against $\tbd$ and $\tbd$, and takes $\tbd$ and $\tbd$ times longer per step.
+PP$_8$ reduces the root-mean-square gap from $\tbd h$ to $\tbd h$ on the drop and from $0.0184h$ to $0.0048h$ on average over the $2000$ frames of the corridor ($t \!\in\! [0, 20]$), and the largest gap from $0.107h$ to $0.034h$ (over $t \!\geq\! 0.1$); on the corridor the mean gap is $3.9$ times smaller at the median frame, and smaller at every frame (by $2.7$ to $15$ times).
+It keeps $\tbd$ and $94\%$ of the energy that the fluid can lose at $t \!=\! 3$, against $\tbd$ and $90\%$ with PP$_0$, with no fallback to the diagram of $F$ on the corridor, and takes $\tbd$ and $1.85$ times the Newton iterations per step ($3.31$ against $1.79$ on the corridor), and $\tbd$ and $\tbd$ times longer per step.%
+\incnote{3D (2026-12-06, Linux, 15 cores): experiments/pp3d/runs/linux-2026-12-04/ (STATUS.md), run\_pp3d.py --cfl 0.25 --volumetol 1e-4 --maxiter 10 --fallback --linear-solver pcg, no viscosity; stats\_pp3d.py (full/corridor/stats.md); plot\_gap\_time.py (full/corridor/gap\_vs\_time.pdf). The corridor runs used 2 threads (PP$_0$, wall 11.3 h) and 5 (PP$_8$, wall 32.9 h), so their step times ($6.4$ and $17.2$\,s) are not comparable; the time ratio needs a timing at equal threads.}
 
 \end{document}
