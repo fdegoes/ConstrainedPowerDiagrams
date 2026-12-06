@@ -6,7 +6,7 @@ steps than PP0, and could a gap-triggered coarse solve cut its cost. Figures and
 
 ## 1. Is the gap reduction visible? (from the existing videos)
 
-Frames of `videos/pp0-vs-pp8-*-closeup.mp4` (splash at t = 0.96, 3.84, 7.68; uniform four-vortex at t = 19.2):
+Frames of `latex/videos/pp0-vs-pp8-*-closeup.mp4` (splash at t = 0.96, 3.84, 7.68; uniform four-vortex at t = 19.2):
 
 - The gap itself is visible only when it is drawn (cell colours, the c - q arrows of the close-ups):
   PP0 has dark streaks of large gaps between the vortices, PP8 is nearly uniform (rms 0.0071h against

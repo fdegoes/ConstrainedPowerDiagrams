@@ -33,13 +33,13 @@ figures)
     ;;
 video)
     need
-    mkdir -p $P/videos
+    mkdir -p latex/videos
     run "$O/video.log" "$PY" $P/render_cells.py --layout big --size 1920x1080 --box -0.5 -0.5 1.0 1.0 --free-surface \
-        --frame-dt 0.02 --t0 0.02 --gap-ref 0.04 --jobs 7 --sheet 0 79 159 239 319 399 \
+        --frame-dt 0.02 --t0 0.02 --gap-ref 0.04 --jobs 7 \
         --title "Power Particles" --title "splash with a free surface, 3687 particles" --dt-text "CFL factor 0.25" \
         --note "playback 2.1x slower" --run "$O/pp:PP0" --run "$O/ppa8:PP8" \
         --window "surface:-0.3=free surface" --window "bulk=bulk" --window-colors "#e8590c,#862e9c" \
-        --out $P/videos/pp0-vs-pp8-splash-closeup.mp4
+        --out latex/videos/pp0-vs-pp8-splash-closeup.mp4
     ;;
 *) sed -n '2,13p' "$0"; exit 2 ;;
 esac

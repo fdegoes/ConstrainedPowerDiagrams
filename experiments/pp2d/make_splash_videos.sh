@@ -4,7 +4,7 @@
 # close-ups of the free surface above x = -0.3 and of the deepest particle of each run.
 cd "$(dirname "$0")/../.."  # the project root
 PY=external/bourne/.venv/bin/python
-R=experiments/pp2d/runs/splash-pp-cfl0.25-t10; V=experiments/pp2d/videos
+R=experiments/pp2d/runs/splash-pp-cfl0.25-t10; V=latex/videos
 $PY experiments/pp2d/render_cells.py --layout big --size 1920x1080 --box -0.5 -0.5 1.0 1.0 --free-surface \
   --frame-dt 0.02 --include-start --gap-ref 0.04 --jobs 7 \
   --title "Power Particles" --title "splash with 3687 particles" --dt-text "CFL = 0.25" \
