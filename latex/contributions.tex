@@ -221,15 +221,7 @@ The penalty in \eqref{eq:regularized-primal-obj} is thus the volume-weighted lea
 While they minimized their residual through a non-convex search over the sites, we optimize ours through a concave maximization.
 % Our softened problem penalizes this same residual combined with the first term of \eqref{eq:regularized-primal-obj} through a concave maximization.
 % At the solution, we can further rearrange \eqref{eq:regularized-primal-obj}, up to a constant, as
-Expanding each integral about its cell centroid, with exact volumes, the optimal value of the objective \eqref{eq:regularized-primal-obj} further decomposes as
-\begin{equation}
-  \sum\nolimits_i \int_{\cell_i} \norm{\xx \!-\! \centroid_i}^2 d\xx
-  + \sum\nolimits_i \pvol_i \norm{\centroid_i \!-\! \qq_i}^2
-  + \alpha \sum\nolimits_i \pvol_i \norm{\centroid_i \!-\! \tcentroid_i}^2 ,
-  \label{eq:regularized-decomposition}
-\end{equation}
-\ie the quantization error of the cells plus two least-squares terms that pull the centroids towards the sites and towards the targets, respectively.
-Expanding the quantization error and dropping the terms independent of the partition, \eqref{eq:regularized-decomposition} rearranges as
+Expanding each integral about its cell centroid, with exact volumes, and dropping the terms independent of the partition, the optimal value of the objective \eqref{eq:regularized-primal-obj} rearranges as
 \begin{equation}
   \alpha \sum\nolimits_i \pvol_i \norm{\centroid_i - \bigl( \tcentroid_i + \tfrac{1}{\alpha}\,\qq_i \bigr)}^2.
   \label{eq:regularized-projection}

@@ -86,7 +86,7 @@ The motion of the particles is then governed by the Lagrangian
   \label{eq:flow-lagrangian}
 \end{equation}
 where $\dot\qq$ indicates the velocity at each particle, and $\varepsilon$ is a time: the time scale on which the potential restores the arrangement of the particles; with $\alpha \!=\! 0$, this is the Lagrangian of \citet{Gallouet2018Lagrangian} up to a constant factor.
-By \eqref{eq:regularized-decomposition} with $\tcentroid \!=\! \qq$, $\cpot_\alpha$ is the quantization error of the cells about their centroids plus the centroid residual $\smash{(1 + \alpha) \sum_i \pvol_i \norm{\centroid_i - \qq_i}^2}$, so $1/\varepsilon^2$ scales both terms, while $\alpha$ scales the centroid residual alone.
+Expanding each integral of the transport cost about its cell centroid, with $\tcentroid \!=\! \qq$, $\cpot_\alpha$ is the quantization error of the cells about their centroids plus the centroid residual $\smash{(1 + \alpha) \sum_i \pvol_i \norm{\centroid_i - \qq_i}^2}$, so $1/\varepsilon^2$ scales both terms, while $\alpha$ scales the centroid residual alone.
 The gradient of the potential is $\smash{\partial_{\qq_i} \cpot_\alpha = 2\,(1 + \alpha)\,\pvol_i\,(\qq_i - \centroid_i)}$, so the force of \eqref{eq:flow-lagrangian} pulls each particle towards its centroid, as the Lloyd step of Power Particles does, but acts on the velocities instead of relaxing the positions, and takes the role of the pressure force, so that the velocities need not be projected.
 Following \citet{Gallouet2018Lagrangian}, we integrate the resulting equations with the symplectic Euler scheme, a velocity update followed by a position update:
 \begin{subequations}
