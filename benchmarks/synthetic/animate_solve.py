@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Animates the iterates of our solver (max G with H, benchBourne) on a 2D synthetic case: one frame
-per step, held --hold seconds (the first two and the last --hold-ends). Step 0 is (u, w) = 0, the
+per step, held --hold seconds (the last --hold-last). Step 0 is (u, w) = 0, the
 Voronoi diagram of the sites; step 1 is the solver's start, with u = 0 and the weights w that give
 the prescribed volumes; the later steps are its Newton iterates on (u, w). Each frame has
   - the cells of the power diagram (generators p = q + u, shifted weights lambda), clipped to the
@@ -21,7 +21,7 @@ the prescribed volumes; the later steps are its Newton iterates on (u, w). Each 
 All text is typeset by LaTeX with the fonts of acmart (Libertine, newtxmath), as in the paper.
 
   external/bourne/.venv/bin/python benchmarks/synthetic/animate_solve.py --n 36 --noise 2 --volumes voronoi
-      [--seed 1] [--hold 0.5] [--hold-ends 1.5] [--no-homothety] [--note TEXT] [--out latex/videos]
+      [--seed 1] [--hold 0.5] [--hold-last 1.5] [--no-homothety] [--note TEXT] [--out latex/videos]
 
 Writes <out>/solve-<case>.mp4 (1920 x 1080); the case and its benchBourne JSON go to a temporary
 directory. Needs build/benchBourne, build/makeSynthetic (and build/solveCells for OVT), and LaTeX.
@@ -51,7 +51,7 @@ import gallery as GA  # noqa: E402
 import generate as G  # noqa: E402
 import run_synthetic as RS  # noqa: E402
 
-DISK_R0, DISK_R1 = 0.22, 0.16  # disk radius of the mean weight and its change, in mean cell sizes h
+DISK_R0, DISK_R1 = 0.14, 0.10  # disk radius of the mean weight and its change, in mean cell sizes h
 TOL = 1e-8
 NOISE = {"uniform": ["low noise", "mid noise", "high noise"], "voronoi": ["low noise", "mid noise", "high noise"],
          "ovt": ["R = 2", "R = 4", "R = 8"]}
@@ -169,7 +169,7 @@ def draw_frame(path, j, steps, q, cols, wscale, h, title, note):
     lg.text(0.9, 0.4, r"weight $w_i$ (disk about $\mathbf{p}_i$, schematic radius)", fontsize=19, va="center")
 
     if note:
-        fig.text(x0, 0.555, r"\parbox{17.5cm}{\raggedright %s}" % note, fontsize=17, va="top", color="0.2")
+        fig.text(x0, 0.555, r"\parbox{18.0cm}{%s}" % note, fontsize=17, va="top", color="0.2")
     r = fig.add_axes([x0 + 0.03, 0.08, 0.34, 0.32 if note else 0.36])
     x = np.arange(J + 1)
     vol = np.array([t["vol"] for t in steps])
@@ -200,7 +200,7 @@ def main():
     ap.add_argument("--volumes", default="uniform", choices=list(NOISE))
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--hold", type=float, default=0.5, help="seconds per step")
-    ap.add_argument("--hold-ends", type=float, default=1.5, help="seconds of the first two and the last steps")
+    ap.add_argument("--hold-last", type=float, default=1.5, help="seconds of the last step")
     ap.add_argument("--no-homothety", dest="homothety", action="store_false",
                     help="draw the solver's generators and weights as they are")
     ap.add_argument("--note", default="", help="LaTeX paragraph above the residual inset ({umed}, {umax}: final shifts / h)")
@@ -232,7 +232,7 @@ def main():
         for j in range(len(steps)):
             p = os.path.join(tmp, "frame_%03d.png" % j)
             draw_frame(p, j, steps, q, cols, wscale, h, title, note)
-            listing.append((p, a.hold_ends if j in (0, 1, len(steps) - 1) else a.hold))
+            listing.append((p, a.hold_last if j == len(steps) - 1 else a.hold))
         with open(os.path.join(tmp, "frames.txt"), "w") as f:
             for p, d in listing:
                 f.write("file '%s'\nduration %g\n" % (p, d))

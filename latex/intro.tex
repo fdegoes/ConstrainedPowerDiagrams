@@ -5,14 +5,16 @@
 \section{Introduction}
 \label{sec:intro}
 
-Power diagrams partition space into convex cells, each determined by a site and its weight \cite{Aurenhammer1987PowerDiagrams}.
-A key feature is the precise control that the weights offer over the volumes of the cells: for fixed sites, the weights that realize prescribed volumes maximize a concave function \cite{Aurenhammer1998Minkowski}, which Newton-type methods solve efficiently, up to hundreds of millions of cells \cite{Levy2015Numerical, Levy2025LargeScale}.
-This has led to applications in geometry processing and fabrication \cite{deGoes2012BlueNoise, Liu2013SelfSupporting, Schwartzburg2014Caustics, Xin2016CentroidalPower, Budninskiy2016OVT}, computational physics \cite{deGoes2015PowerParticles, Gallouet2018Lagrangian, Levy2022PartialOT, Nikakhtar2023Biased} and materials science \cite{Quey2018Optimal, Alpers2023GrainMaps, Bourne2025Inverting}.
+Power diagrams are partitions of space into convex cells, generalizing Voronoi diagrams with a weight assigned to each site \cite{Aurenhammer1987PowerDiagrams}.
+A key feature of these diagrams is that the volumes of their cells can be prescribed for any given sites, since the volumes determine the weights through an unconstrained concave maximization \cite{Aurenhammer1998Minkowski}.
+This feature has made power diagrams a versatile tool across geometry processing \cite{Schwartzburg2014Caustics, Xin2016CentroidalPower}, computational physics \cite{Gallouet2018Lagrangian, Nikakhtar2023Biased} and materials science \cite{Alpers2015Generalized, Bourne2020Laguerre}.
+These applications have also led to efficient and robust solvers for computing volume-constrained power diagrams \cite{Levy2025LargeScale}.
 
-The centroids of the cells matter as much, but they are controlled only indirectly.
-Many applications move the sites towards the centroids of their cells to produce well-spaced partitions, by Lloyd-type relaxations \cite{Lloyd1982Quantization, Liu2009CVT, deGoes2012BlueNoise} or, in fluids, by relocating the particles at every time step \cite{deGoes2015PowerParticles}, so that the centroids follow the sites instead of being prescribed.
-Others reconstruct power diagrams from measured centroids, such as those of the grains of a polycrystal \cite{Lyckegaard2011Laguerre, Spettl2016Fitting, Petrich2019Reconstruction, Alpers2023GrainMaps}.
-The methods that prescribe centroids, however, rely on non-convex or derivative-free searches \cite{Petrich2019Reconstruction, Quey2018Optimal}, on quasi-Newton iterations over the sites, each nested with a volume solve \cite{Bourne2025Inverting}, or on first-order projections that reach the targets only up to an error set by a dilation \cite{Bourne2026ConvexOrder}.
+The centroids of the cells are just as important as their volumes.
+They indicate the shape and spacing of the partition, which the volumes alone do not capture.
+However, the centroids have no counterpart to the weights that control the volumes.
+To steer the centroids, a common approach moves each site towards the centroid of its cell via Lloyd-type relaxations \cite{Liu2009CVT, deGoes2012BlueNoise}, so that the centroids follow the sites rather than being prescribed.
+Prescribing the centroids instead requires optimizing over the sites themselves, and existing methods are limited to non-convex schemes \cite{Petrich2019Reconstruction}, quasi-Newton iterations \cite{Bourne2025Inverting} and first-order projections \cite{Bourne2026ConvexOrder}.
 
 \begin{figure}[t]
   \centering
@@ -25,17 +27,22 @@ The methods that prescribe centroids, however, rely on non-convex or derivative-
   \label{fig:intro}
 \end{figure}
 
-In this paper, we show that prescribing centroids is as tractable as prescribing volumes.
-We enforce the centroid constraints with Lagrange multipliers that shift the sites, so that the partition minimizing the Lagrangian is again a power diagram, now of the shifted sites (Fig.~\ref{fig:intro}).
-With the weights as the multipliers of the volume constraints, the constrained problem becomes the unconstrained maximization of a function jointly concave in the shifts and the weights, whose gradient is the volume and centroid residual, and whose maximizer is the unique power diagram with these volumes and centroids whenever one exists.
-With it, we reconstruct power diagrams in 2D and 3D to a tolerance that prior methods do not reach, fit measured grain maps and foams, and sharpen the centroids of Power Particles \cite{deGoes2015PowerParticles}.
-Our contributions are:
-\begin{itemize}
-  \item a concave maximization that recovers power diagrams from prescribed volumes and centroids jointly (\S\ref{sec:joint-constraints});
-  \item a softened formulation with a unique maximizer for any targets, including unrealizable ones, which is a proximal step on the concave one and recovers it as $\alpha \!\to\! \infty$ (\S\ref{sec:regularized-joint});
-  \item a Newton solver for both, with closed-form derivatives and safeguards for close generators, which updates the shifts and the weights jointly with exact second derivatives, whereas prior methods for prescribed centroids are first-order or quasi-Newton over the sites (\S\ref{sec:implementation});
-  \item a complete characterization of the Hessian null-spaces, which decides whether a power diagram is reducible (\S\ref{sec:joint-constraints} and \S\ref{sec:remarks});
-  \item applications that reduce the gap between the centroids and the sites, which lets Power Particles reach its centroid accuracy with a several times larger time step (\S\ref{sec:results-flows}).
-\end{itemize}
+In this paper, we show that centroids can be prescribed in the same way as volumes.
+Building on the parametrization of power diagrams by \citet{Memari2012PrimalDual}, we complement the weights with a shift per site, so that the shifts play for the centroids the role that the weights play for the volumes.
+We then introduce an unconstrained maximization, jointly concave in the shifts and the weights, whose maximizers yield exactly the power diagrams with the prescribed volumes and centroids.
+Since prescribed centroids are not always realizable, we also propose a softened formulation that keeps the volumes exact while penalizing the centroid residual, thus returning a unique maximizer even for unrealizable targets.
+% 
+For both objectives, we derive the gradients and Hessians in closed form and use them in a robust second-order Newton solver that reconstructs power diagrams in 2D and 3D to an accuracy that prior methods do not achieve.
+In the process, we characterize the reducible power diagrams, whose cells can be merged into coarser cells, through the null-space of our Hessian.
+We showcase our method by fitting power diagrams to measured cellular structures, and by making the cells of Power Particles \cite{deGoes2015PowerParticles} more centroidal, which produces Lagrangian fluid simulations with less numerical dissipation on free-surface flows.
+
+% Our contributions are:
+% \begin{itemize}
+%   \item a concave maximization that recovers power diagrams from prescribed volumes and centroids jointly (\S\ref{sec:joint-constraints});
+%   \item a softened formulation with a unique maximizer for any targets, including unrealizable ones, which is a proximal step on the concave one and recovers it as the softening vanishes (\S\ref{sec:regularized-joint});
+%   \item a Newton solver for both, with closed-form derivatives and safeguards for close generators, which updates the shifts and the weights jointly, whereas prior methods for prescribed centroids are first-order or quasi-Newton over the sites (\S\ref{sec:implementation});
+%   \item a complete characterization of the Hessian null-spaces, which decides whether a power diagram is reducible (\S\ref{sec:joint-constraints} and \S\ref{sec:remarks});
+%   \item applications to fitting measured grain maps and foams (\S\ref{sec:results-fitting}) and to Power Particles, where reducing the gap between the centroids and the sites lets the method reach its centroid accuracy with a time step several times larger (\S\ref{sec:results-flows}).
+% \end{itemize}
 
 \end{document}

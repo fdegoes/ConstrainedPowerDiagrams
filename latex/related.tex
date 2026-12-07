@@ -13,7 +13,8 @@ It was first maximized by quasi-Newton iterations with a multiscale initializati
 We extend this concave formulation and its Newton solver to centroid constraints, with the shifts as their multipliers.
 
 \paragraph{Relaxation to the centroids.}
-Most methods control the centroids indirectly, by moving each site towards the centroid of its cell: Lloyd's algorithm \cite{Lloyd1982Quantization} and quasi-Newton iterations \cite{Liu2009CVT} compute centroidal Voronoi tessellations, and alternating or nesting a weight solve adds prescribed volumes, for blue noise \cite{deGoes2012BlueNoise}, capacity constraints \cite{Xin2016CentroidalPower} and anisotropic meshes \cite{Budninskiy2016OVT}.
+Most methods control the centroids indirectly, by moving each site towards the centroid of its cell.
+Lloyd's algorithm \cite{Lloyd1982Quantization} and quasi-Newton iterations \cite{Liu2009CVT} compute centroidal Voronoi tessellations in this way, and alternating or nesting a weight solve adds prescribed volumes, for blue noise \cite{deGoes2012BlueNoise}, capacity constraints \cite{Xin2016CentroidalPower} and anisotropic meshes \cite{Budninskiy2016OVT}.
 Their centroids converge to the sites, whereas we prescribe them as independent targets.
 
 \paragraph{Power Particles.}
