@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Cross-section of a 3D frame coloured by the centroid gap |c_i - q_i| / h of each particle, PP against PPa,
-from the frame CSVs of runPP3D (x,y,z: the site q; cx,cy,cz: the centroid c of its cell): the particles of
+from the frame CSVs of runPP3D (qx,qy,qz: the site q of the step's diagram; cx,cy,cz: the centroid c of its
+cell; x,y,z are the advected positions, not the sites): the particles of
 the slab |z - z0| <= thickness / 2, drawn in x (along the corridor) and y (up), one panel per run on the
 gap scale of experiments/pp2d/render_gaps.py (white at 0, darkest blue at --gap-ref and above). Under each
 panel, the rms and largest gap of the frame (all the particles).
@@ -22,8 +23,8 @@ import numpy as np  # noqa: E402
 
 plt.rcParams.update({"font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7})
 INK = "#2b2a27"
-# The gap scale of experiments/pp2d/render_gaps.py.
-CMAP = matplotlib.colors.LinearSegmentedColormap.from_list("gap", ["#f4f8fd", "#9cc3ee", "#2a78d6", "#0b3a75"])
+# The gap scale of plot_cell_slice.py (one hue, light to dark, not white).
+CMAP = matplotlib.colors.LinearSegmentedColormap.from_list("gap", ["#c3dbf6", "#7fb0ea", "#2a78d6", "#0b3a75"])
 
 
 def read(path):
@@ -31,8 +32,10 @@ def read(path):
         r = csv.reader(f)
         head = next(r)
         a = np.array([[float(v) for v in row] for row in r])
-    col = {k: a[:, head.index(k)] for k in ("x", "y", "z", "cx", "cy", "cz")}
-    q = np.c_[col["x"], col["y"], col["z"]]
+    if "qx" not in head:
+        raise SystemExit("%s: no qx,qy,qz columns (the sites of the step's diagram; runPP3D after 2026-12-06)" % path)
+    col = {k: a[:, head.index(k)] for k in ("qx", "qy", "qz", "cx", "cy", "cz")}
+    q = np.c_[col["qx"], col["qy"], col["qz"]]
     c = np.c_[col["cx"], col["cy"], col["cz"]]
     return q, c, np.linalg.norm(c - q, axis=1)
 
@@ -69,8 +72,8 @@ def main():
         for s in ax.spines.values():
             s.set_visible(False)
         ax.set_title(label, fontsize=8, color=INK, loc="left")
-        ax.text(1.0, -0.02, "rms gap %.4f$h$, largest gap %.3f$h$" % (np.sqrt((g ** 2).mean()), g.max()),
-                transform=ax.transAxes, ha="right", va="top", fontsize=7, color=INK)
+        ax.set_title("rms gap %.4f$h$, largest gap %.3f$h$" % (np.sqrt((g ** 2).mean()), g.max()), fontsize=7,
+                     color=INK, loc="right")
         print("%s: %d particles, %d in the slab; rms gap %.4f h, mean %.4f h, largest %.3f h" % (
             label, len(g), m.sum(), np.sqrt((g ** 2).mean()), g.mean(), g.max()))
         if a.points:

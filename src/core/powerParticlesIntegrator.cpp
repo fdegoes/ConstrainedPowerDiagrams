@@ -580,6 +580,7 @@ PowerParticlesIntegrator::Step(ParticleState& state, double dt) const
     // The residual of the step's diagram at its sites q^k, before the pressure and the advection.
     double residual = 0.0, gap = 0.0, meanGap = 0.0;
     _CentroidResidual(diagram, next._positions, residual, gap, meanGap);
+    res._sites = next._positions;
     _ApplyGravity(next._velocities, dt);
     if (not _ApplyPressure(diagram, next, dt, res) or not ApplyViscosity(diagram, next._velocities, dt, res._error)) {
         return res;

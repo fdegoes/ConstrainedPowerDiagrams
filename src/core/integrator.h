@@ -193,6 +193,9 @@ public:
         // particle) and volumes of the cells.
         std::vector<double> _centroids;
         std::vector<double> _cellVolumes;
+        // Power Particles: the sites q^k at which the step's diagram was solved (its centroids are
+        // _centroids, so that |c_i - q_i| is the gap of _maxCentroidGap); empty for the others.
+        std::vector<double> _sites;
         double _maxVolumeError = 0.0;  // max_i |V_i - Vbar_i| / Vbar_i
         double _maxCentroidGap = 0.0;  // max_i |q_i - c_i|
         double _meanCentroidGap = 0.0; // mean_i |q_i - c_i|
