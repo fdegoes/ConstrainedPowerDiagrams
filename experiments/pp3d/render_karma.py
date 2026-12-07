@@ -47,6 +47,10 @@ KARMA_SETTINGS = {"karma:global:diffuselimit": 1, "karma:global:reflectlimit": 0
 # Speed ramp (|v| / vmax -> colour), piecewise linear, as the 2015 renders.
 RAMP_T = np.array([0.0, 0.35, 0.65, 1.0])
 RAMP_C = np.array([[0.10, 0.14, 0.80], [0.15, 0.45, 0.95], [0.25, 0.85, 0.80], [1.0, 1.0, 1.0]])
+# --ramp gap: the gap scale of plot_cell_slice.py (one hue, light blue at 0 to dark blue at 1; not white), for render
+# points whose 4th value is gap / reference (plot_gap_slice.py --points).
+GAP_T = np.array([0.0, 1 / 3, 2 / 3, 1.0])
+GAP_C = np.array([[0xc3, 0xdb, 0xf6], [0x7f, 0xb0, 0xea], [0x2a, 0x78, 0xd6], [0x0b, 0x3a, 0x75]]) / 255.0
 # Per scene: camera eye and target (as fractions of the bounding box, y from the floor), focal length
 # (mm, 36 mm aperture), height of the solid blocks (the corridor's inside of the U, in units of y).
 CAMERAS = {
@@ -177,7 +181,7 @@ def write_scene(path, scene, lo, hi, boxes, holdout):
     stage.GetRootLayer().Save()
 
 
-def write_frame(path, scene_layer, pts, radius, vmax, instanced=False):
+def write_frame(path, scene_layer, pts, radius, vmax, instanced=False, ramp=(RAMP_T, RAMP_C)):
     """The particles as points (Karma renders them as spheres) or, with instanced, as a PointInstancer of
     one sphere (Storm draws points as flat discs)."""
     stage = Usd.Stage.CreateNew(path)
@@ -197,7 +201,7 @@ def write_frame(path, scene_layer, pts, radius, vmax, instanced=False):
         p.SetWidthsInterpolation(UsdGeom.Tokens.constant)
         bound = p.GetPrim()
     s = np.clip(pts[:, 3] / vmax, 0.0, 1.0)
-    col = np.stack([np.interp(s, RAMP_T, RAMP_C[:, k]) for k in range(3)], axis=1).astype(np.float32)
+    col = np.stack([np.interp(s, ramp[0], ramp[1][:, k]) for k in range(3)], axis=1).astype(np.float32)
     # The ramp is in sRGB; the renderer works in linear colour.
     col = np.where(col <= 0.04045, col / 12.92, ((col + 0.055) / 1.055) ** 2.4).astype(np.float32)
     pv = UsdGeom.PrimvarsAPI(p).CreatePrimvar("displayColor", Sdf.ValueTypeNames.Color3fArray, UsdGeom.Tokens.vertex)
@@ -262,6 +266,9 @@ def main():
                     "the 99th percentile of |v| over every 10th frame of the runs)")
     ap.add_argument("--radius", type=float, default=0.55, help="sphere radius in units of h")
     ap.add_argument("--alpha", action="store_true", help="also render the particles alone with alpha")
+    ap.add_argument("--ramp", choices=["speed", "gap"], default="speed",
+                    help="colour ramp of the 4th value of the render points over [0, vmax]: speed (blue to white) or "
+                         "gap (light to dark blue, the scale of plot_cell_slice.py)")
     ap.add_argument("--jobs", type=int, default=2, help="husk processes at a time (threads shared)")
     ap.add_argument("--threads", type=int, help="threads per husk process (default: the cores / --jobs)")
     ap.add_argument("--fps", type=int, default=30)
@@ -327,7 +334,8 @@ def main():
         if os.path.exists(png):
             return None
         usd = os.path.join(out, r, "%s_%s.usdc" % (os.path.basename(f)[:-4], name))
-        write_frame(usd, layer, np.fromfile(f, np.float32).reshape(-1, 4), radius, vmax, instanced=storm)
+        write_frame(usd, layer, np.fromfile(f, np.float32).reshape(-1, 4), radius, vmax, instanced=storm,
+                    ramp=(GAP_T, GAP_C) if a.ramp == "gap" else (RAMP_T, RAMP_C))
         if storm or prman:  # the height follows from the camera aperture (16:9)
             cmd = [husk, "--camera", "/World/cam", "--renderer", "Storm" if storm else "RenderMan RIS",
                    "--imageWidth", w, "--disableCameraLight", "--enableDomeLightVisibility", "--complexity", "high",

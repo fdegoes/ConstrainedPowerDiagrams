@@ -41,7 +41,10 @@
 //   frame_NNNN.csv  one row per particle: x,y,vx,vy,ux,uy,w,p,volume,cx,cy,
 //                   cellVolume in 2D, x,y,z,vx,vy,vz,ux,uy,uz,w,p,volume,
 //                   cx,cy,cz,cellVolume in 3D (u and w of our state: generators q + u,
-//                   power weights w + |u|^2); skipped with --no-csv
+//                   power weights w + |u|^2), then qx,qy[,qz]: Power Particles, the
+//                   sites of the step's diagram, whose centroids are cx,cy[,cz] (the
+//                   x,y[,z] are the advected positions; NaN for the other
+//                   integrators); skipped with --no-csv
 //   energy.csv      one FlowMeasures row per frame (time, energies, momenta)
 //                   plus the substeps, Newton iterations and errors, the mean
 //                   centroid gap, and the largest fallback level of the frame's
@@ -529,30 +532,33 @@ _WriteFrame(const std::string& path, int dim, const ParticleState& s, const std:
         return;
     }
     if (dim == 3) {
-        std::fprintf(f, "x,y,z,vx,vy,vz,ux,uy,uz,w,p,volume,cx,cy,cz,cellVolume\n");
+        std::fprintf(f, "x,y,z,vx,vy,vz,ux,uy,uz,w,p,volume,cx,cy,cz,cellVolume,qx,qy,qz\n");
         for (size_t i = 0; i < volumes.size(); ++i) {
             const double* x = &s._positions[3 * i];
             const double* v = &s._velocities[3 * i];
             const double* u = &s._shifts[3 * i];
             const double* c = r._centroids.empty() ? nullptr : &r._centroids[3 * i];
             const double cv = r._cellVolumes.empty() ? NAN : r._cellVolumes[i];
-            std::fprintf(f, "%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n",
+            const double* q = r._sites.size() == 3 * volumes.size() ? &r._sites[3 * i] : nullptr;
+            std::fprintf(f, "%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n",
                          x[0], x[1], x[2], v[0], v[1], v[2], u[0], u[1], u[2], s._weights[i],
                          s._pressures.empty() ? 0.0 : s._pressures[i], volumes[i], c ? c[0] : NAN, c ? c[1] : NAN,
-                         c ? c[2] : NAN, cv);
+                         c ? c[2] : NAN, cv, q ? q[0] : NAN, q ? q[1] : NAN, q ? q[2] : NAN);
         }
         std::fclose(f);
         return;
     }
-    std::fprintf(f, "x,y,vx,vy,ux,uy,w,p,volume,cx,cy,cellVolume\n");
+    std::fprintf(f, "x,y,vx,vy,ux,uy,w,p,volume,cx,cy,cellVolume,qx,qy\n");
     for (size_t i = 0; i < volumes.size(); ++i) {
         const double cx = r._centroids.empty() ? NAN : r._centroids[2 * i];
         const double cy = r._centroids.empty() ? NAN : r._centroids[2 * i + 1];
         const double cv = r._cellVolumes.empty() ? NAN : r._cellVolumes[i];
-        std::fprintf(f, "%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n",
+        const bool hasSites = r._sites.size() == 2 * volumes.size();
+        std::fprintf(f, "%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n",
                      s._positions[2 * i], s._positions[2 * i + 1], s._velocities[2 * i], s._velocities[2 * i + 1],
                      s._shifts[2 * i], s._shifts[2 * i + 1], s._weights[i],
-                     s._pressures.empty() ? 0.0 : s._pressures[i], volumes[i], cx, cy, cv);
+                     s._pressures.empty() ? 0.0 : s._pressures[i], volumes[i], cx, cy, cv,
+                     hasSites ? r._sites[2 * i] : NAN, hasSites ? r._sites[2 * i + 1] : NAN);
     }
     std::fclose(f);
 }
