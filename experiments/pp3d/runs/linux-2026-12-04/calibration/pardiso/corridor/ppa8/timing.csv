@@ -1,0 +1,3 @@
+frame,stepSeconds,diagramSeconds,buildSeconds,hessianSeconds,factorSeconds,builds,pcgIterations
+1,52.2852,51.439,5.85836,1.45522,43.7404,8,0
+2,36.747,35.9422,3.89883,1.1457,30.6194,5,0

@@ -1,0 +1,49 @@
+== attempt 1 2026-12-08 14:47:30
+== attempt 1 2026-12-09 04:30:54
+scene corridor, runs ['pp', 'ppa8'], radius 0.1375, vmax 13.17, 1 husk jobs x 13 threads
+pp: 50 / 1001 frames
+pp: 100 / 1001 frames
+pp: 150 / 1001 frames
+pp: 200 / 1001 frames
+pp: 250 / 1001 frames
+pp: 300 / 1001 frames
+pp: 350 / 1001 frames
+pp: 400 / 1001 frames
+pp: 450 / 1001 frames
+pp: 500 / 1001 frames
+pp: 550 / 1001 frames
+pp: 600 / 1001 frames
+pp: 650 / 1001 frames
+pp: 700 / 1001 frames
+pp: 750 / 1001 frames
+pp: 800 / 1001 frames
+pp: 850 / 1001 frames
+pp: 900 / 1001 frames
+pp: 950 / 1001 frames
+pp: 1000 / 1001 frames
+pp: 1001 / 1001 frames
+wrote /pixar/ws/users/fernando/ConstrainedPowerDiagrams/experiments/pp3d/runs/linux-2026-12-04/full-viscous/render-prman/corridor/pp.mp4
+ppa8: 50 / 1001 frames
+ppa8: 100 / 1001 frames
+ppa8: 150 / 1001 frames
+ppa8: 200 / 1001 frames
+ppa8: 250 / 1001 frames
+ppa8: 300 / 1001 frames
+ppa8: 350 / 1001 frames
+ppa8: 400 / 1001 frames
+ppa8: 450 / 1001 frames
+ppa8: 500 / 1001 frames
+ppa8: 550 / 1001 frames
+ppa8: 600 / 1001 frames
+ppa8: 650 / 1001 frames
+ppa8: 700 / 1001 frames
+ppa8: 750 / 1001 frames
+ppa8: 800 / 1001 frames
+ppa8: 850 / 1001 frames
+ppa8: 900 / 1001 frames
+ppa8: 950 / 1001 frames
+ppa8: 1000 / 1001 frames
+ppa8: 1001 / 1001 frames
+wrote /pixar/ws/users/fernando/ConstrainedPowerDiagrams/experiments/pp3d/runs/linux-2026-12-04/full-viscous/render-prman/corridor/ppa8.mp4
+-rw-rw-r-- 1 fernando gfx 14498673 Dec  9 15:35 experiments/pp3d/runs/linux-2026-12-04/full-viscous/render-prman/corridor/ppa8.mp4
+-rw-rw-r-- 1 fernando gfx 12077079 Dec  9 05:49 experiments/pp3d/runs/linux-2026-12-04/full-viscous/render-prman/corridor/pp.mp4

@@ -1,0 +1,3 @@
+/pixar/ws/users/fernando/ConstrainedPowerDiagrams/build/runPP3D experiments/pp3d/drop/box.vol experiments/pp3d/drop/initial_100k.pp /pixar/ws/users/fernando/ConstrainedPowerDiagrams/experiments/pp3d/runs/linux-2026-12-04/calibration/pardiso/drop/param.txt /pixar/ws/users/fernando/ConstrainedPowerDiagrams/experiments/pp3d/runs/linux-2026-12-04/calibration/pardiso/drop/ppa8 --frames 2 --lloydtol 1e-6 --volumetol 1e-4 --threads 15 --free-surface --csv-every 1 --no-csv --integrator powerparticles --sigma 1 --fdiagram --gadiagram --alpha 8 --linear-solver pardiso --fallback --maxiter 20 --points-every 1
+frame 1/2  t 0.01  substeps 1  max vol err 5.349e-05
+frame 2/2  t 0.02  substeps 1  max vol err 2.3697e-05

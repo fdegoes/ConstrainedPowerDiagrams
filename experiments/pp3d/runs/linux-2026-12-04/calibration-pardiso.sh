@@ -1,0 +1,2 @@
+python3 experiments/pp3d/run_pp3d.py --scene corridor --out experiments/pp3d/runs/linux-2026-12-04/calibration/pardiso/corridor --points-every 2 --frames 2 --cfl 0.25 --volumetol 1e-4 --maxiter 20 --fallback --linear-solver pardiso --jobs 1 --threads 15 --run pp ppa8
+python3 experiments/pp3d/run_pp3d.py --scene drop --input initial_100k.pp --out experiments/pp3d/runs/linux-2026-12-04/calibration/pardiso/drop --points-every 1 --frames 2 --cfl 0.25 --volumetol 1e-4 --maxiter 20 --fallback --linear-solver pardiso --jobs 1 --threads 15 --run pp ppa8

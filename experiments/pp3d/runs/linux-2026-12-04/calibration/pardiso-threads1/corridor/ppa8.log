@@ -1,0 +1,4 @@
+/pixar/ws/users/fernando/ConstrainedPowerDiagrams/build/runPP3D experiments/pp3d/corridor/box.vol experiments/pp3d/corridor/initial64k.pp /pixar/ws/users/fernando/ConstrainedPowerDiagrams/experiments/pp3d/runs/linux-2026-12-04/calibration/pardiso-threads1/corridor/param.txt /pixar/ws/users/fernando/ConstrainedPowerDiagrams/experiments/pp3d/runs/linux-2026-12-04/calibration/pardiso-threads1/corridor/ppa8 --frames 2 --lloydtol 1e-6 --volumetol 1e-4 --threads 1 --free-surface --csv-every 1 --no-csv --integrator powerparticles --sigma 1 --fdiagram --gadiagram --alpha 8 --linear-solver pardiso --fallback --maxiter 20 --points-every 2
+warning: reseed: 0 is not supported and ignored
+warning: viscosity: 0.002 is not supported and ignored
+frame 1/2  t 0.01  substeps 1  max vol err 5.65511e-05

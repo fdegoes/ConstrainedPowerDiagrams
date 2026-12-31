@@ -1,0 +1,20 @@
+== attempt 1 2026-12-08 15:06:23
+scene drop, runs ['pp', 'ppa8'], radius 0.006515, vmax 2.058, 1 husk jobs x 5 threads
+pp: 50 / 301 frames
+pp: 100 / 301 frames
+pp: 150 / 301 frames
+pp: 200 / 301 frames
+pp: 250 / 301 frames
+pp: 300 / 301 frames
+pp: 301 / 301 frames
+wrote /pixar/ws/users/fernando/ConstrainedPowerDiagrams/experiments/pp3d/runs/linux-2026-12-04/full-viscous/render-prman/drop/pp.mp4
+ppa8: 50 / 301 frames
+ppa8: 100 / 301 frames
+ppa8: 150 / 301 frames
+ppa8: 200 / 301 frames
+ppa8: 250 / 301 frames
+ppa8: 300 / 301 frames
+ppa8: 301 / 301 frames
+wrote /pixar/ws/users/fernando/ConstrainedPowerDiagrams/experiments/pp3d/runs/linux-2026-12-04/full-viscous/render-prman/drop/ppa8.mp4
+-rw-rw-r-- 1 fernando gfx 5533515 Dec  9 04:27 experiments/pp3d/runs/linux-2026-12-04/full-viscous/render-prman/drop/ppa8.mp4
+-rw-rw-r-- 1 fernando gfx 4621152 Dec  8 21:55 experiments/pp3d/runs/linux-2026-12-04/full-viscous/render-prman/drop/pp.mp4

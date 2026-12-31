@@ -1,0 +1,1 @@
+python3 experiments/pp3d/run_pp3d.py --scene drop --input initial_100k.pp --frames 300 --cfl 0.25 --run ppa8 --volumetol 1e-4 --maxiter 10 --fallback --linear-solver pcg --points-every 1 --threads 5 --jobs 1 --out experiments/pp3d/runs/linux-2026-12-04/full/drop
